@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antarctic ecosystems explorer</title>
+<meta name="description" content="Explore the Antarctic Ecosystem Inventory v1.0: ice-free ecosystems of Antarctica at 100 m, read directly from the Australian Antarctic Data Centre.">
+<link rel="preconnect" href="https://fonts.googleapis.com/">
+<link rel="preconnect" href="https://fonts.gstatic.com/" crossorigin="">
+<link href="assets/fonts.css" rel="stylesheet">
+<style>
+/* VOICE: a calm field atlas for people who decide; plain words, exact numbers, sources shown.
+   IDEA: an atlas plate and its key; the plate is the live map, the key is the list of ecosystems.
+   PICTURE: Antarctica in polar projection, ice white on deep ocean, ice-free ground in ecosystem colours.
+   COLOUR and TYPE: ocean and ice lead, ecosystem families carry colour, one magenta for protected areas;
+   Spectral for titles (atlas plate), Source Sans 3 for everything read at size.
+   LAYOUT: map fills the first screen with the key beside it; stacks to map, key below 900px. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f6f8f9,#0b141b);--ink:light-dark(#0f1c25,#e4ebf0);--mute:light-dark(#53636e,#97a7b2);
+ --line:light-dark(#d6dee3,#22313c);--card:light-dark(#ffffff,#111d26);
+ --ocean:light-dark(#c4d6e1,#071118);--ice:light-dark(#fbfcfd,#1d2c37);--shelf:light-dark(#e6eef3,#15232d);
+ --coast:light-dark(#9fb4c2,#2e4352);--aspa:light-dark(#b0006e,#ff6ab9);--accent:light-dark(#0a5f8a,#6cc4ef);
+ --dimmix:light-dark(#fbfcfd,#1d2c37);--shade:light-dark(#1f3a50,#000000);--dbg:light-dark(#c2410c,#fb923c);--light:light-dark(#ffffff,#c4dcec);
+ --water:light-dark(#1f5f86,#86c3e6);--icetext:light-dark(#4d6577,#a9bccb)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.08;text-wrap:balance;margin:0}
+a{color:var(--accent)}
+button,select,input{font:inherit;color:inherit}
+.top{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;padding:14px max(2vw,14px) 10px;border-bottom:1px solid var(--line)}
+.top h1{font-size:clamp(22px,2.4vw,32px)}
+.top p{margin:0;color:var(--mute);font-size:15px;max-width:70ch}
+.shell{height:100vh;height:100dvh;min-height:600px;display:flex;flex-direction:column}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 400px;flex:1;min-height:0}
+.mapwrap{position:relative;overflow:hidden;background:var(--ocean);touch-action:none}
+#map{position:absolute;inset:0;width:100%;height:100%;cursor:grab;outline:none}
+#map.drag{cursor:grabbing}
+.ctl{position:absolute;display:flex;gap:6px;flex-wrap:wrap}
+.tiers{top:12px;left:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;box-shadow:0 2px 10px #0002}
+.tiers button{border:0;background:none;border-radius:9px;padding:8px 12px;min-height:44px;cursor:pointer;text-align:left;line-height:1.1}
+.tiers button small{display:block;color:var(--mute);font-size:13px}
+.tiers button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tiers button[aria-pressed=true] small{color:inherit;opacity:.75}
+.zoom{top:12px;right:12px;flex-direction:column}
+.zoom button,.layers label{background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:44px;min-height:44px;cursor:pointer;font-size:20px;box-shadow:0 2px 10px #0002}
+.layers{left:12px;bottom:40px;flex-direction:column;align-items:flex-start}
+.layers label{display:flex;align-items:center;gap:8px;font-size:15px;padding:0 12px 0 10px}
+.layers input{width:18px;height:18px;accent-color:var(--aspa)}
+.layers .short{display:none}
+#sbl{white-space:nowrap}
+.layers select{border:1px solid var(--line);border-radius:10px;background:var(--card);min-height:44px;padding:0 10px;font-size:15px;max-width:240px}
+.foot{position:absolute;left:0;right:0;bottom:0;display:flex;gap:14px;align-items:center;padding:6px 12px;font-size:13px;color:var(--mute);background:linear-gradient(transparent,color-mix(in srgb,var(--ocean) 85%,transparent) 40%)}
+.foot .sb{display:flex;align-items:center;gap:6px;color:var(--ink)}
+.foot .sb i{display:block;height:6px;border:2px solid var(--ink);border-top:0}
+#status{margin-inline-start:auto;text-align:right}
+#status b{color:var(--ink);font-weight:600}
+.banner{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:14px;box-shadow:0 2px 12px #0003;max-width:min(520px,90%);display:none}
+.panel{border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stats div{background:var(--bg);padding:10px 12px}
+.stats b{display:block;font:600 22px/1.1 Spectral,Georgia,serif}
+.stats span{font-size:13px;color:var(--mute)}
+.scrollp{overflow-y:auto;flex:1;padding:12px 14px 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:22px;margin:2px 0 6px}
+.card .k{font-size:13px;color:var(--mute)}
+.card p{margin:8px 0}
+.card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:10px 0;font-size:15px}
+.card dt{color:var(--mute)}.card dd{margin:0;font-variant-numeric:tabular-nums}
+.dbg table{font-size:13px;margin:6px 0 2px}.dbg td,.dbg th{padding:3px 5px;white-space:nowrap}.dbg th{font-weight:600;color:var(--mute)}
+.dbg td{font-variant-numeric:tabular-nums}.dbg tr.on td{font-weight:600;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.dbg .tw{overflow-x:auto}.dbg pre{font-size:12px;max-height:340px}
+.dtabs{display:flex;gap:4px;flex-wrap:wrap}.dtabs button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:4px 9px;cursor:pointer;font-size:14px;min-height:36px}
+.dtabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.dbg h3{font-size:15px;margin:12px 0 0}.dbg p{margin:6px 0}.dbg code{font-size:12.5px}
+.dbg .ln{display:inline-block;width:18px;height:0;vertical-align:middle;margin-right:4px;border-top:2px solid var(--ink)}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-inline-end:6px;border:1px solid #0003;flex:none}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;background:var(--aspa)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 10px;font-size:14px;cursor:pointer;min-height:36px;text-align:left}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+details.more summary{cursor:pointer;color:var(--accent);font-size:15px;margin-top:6px}
+.find{display:flex;gap:8px;margin:4px 0 8px}
+.find input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;background:var(--card);font-size:16px}
+.find select{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 8px;min-height:44px;font-size:15px}
+.grp{font:600 13px/1.2 "Source Sans 3",sans-serif;color:var(--mute);margin:14px 0 4px;display:flex;align-items:center;gap:6px}
+.row{display:flex;gap:8px;align-items:flex-start;width:100%;border:0;background:none;text-align:left;padding:8px 6px;border-radius:8px;cursor:pointer;min-height:44px}
+.row:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.row[aria-current=true]{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.row .nm{flex:1;line-height:1.25}
+.row .nm small{display:block;color:var(--mute);font-size:13px}
+.row .n{font-size:13px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+.empty{color:var(--mute);font-size:15px;padding:8px 6px}
+.sw.pl{background:none;border:2px solid var(--ink);border-radius:50%}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);border-top:1px solid var(--line)}
+.about{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px 48px}
+.about h2{font-size:clamp(26px,3vw,38px);margin-bottom:12px}
+.about h3{font-size:21px;margin:22px 0 6px}
+.about p,.about li{max-width:68ch}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.flow div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.flow b{display:block;font:600 24px/1.1 Spectral,Georgia,serif}
+.flow span{font-size:14px;color:var(--mute)}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;font-size:13.5px;line-height:1.45;margin:6px 0 4px}
+code{overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+.codehead button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:4px 10px;cursor:pointer;font-size:14px;min-height:36px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.small{font-size:14px;color:var(--mute)}
+@media(max-width:900px){
+ .shell{height:auto;min-height:0}
+ .app{grid-template-columns:minmax(0,1fr)}
+ .mapwrap{height:64vh;min-height:380px}
+ .panel{border-left:0;border-top:1px solid var(--line);overflow:visible}
+ .scrollp{overflow:visible}
+ .about{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ .tiers button{padding:6px 8px;font-size:15px}.tiers button small{display:none}
+ .layers{bottom:34px;right:8px;left:8px;flex-direction:row;align-items:center}
+ .layers .full{display:none}.layers .short{display:inline}
+ .layers label{min-height:40px;padding:0 10px 0 8px;font-size:14px}
+ .layers select{max-width:150px;min-height:40px;font-size:14px}
+ .top p{font-size:15px}
+ #ll{display:none}
+ #status .lbl{display:none}
+ .flow{grid-template-columns:minmax(0,1fr)}
+ #status{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){.row,.chip,.btn{transition:background .15s}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="top">
+ <h1>Antarctica's ice-free ecosystems</h1>
+ <p>The Antarctic Ecosystem Inventory v1.0 (Tóth et al. 2025), mapped at 100 m and read straight from the Australian Antarctic Data Centre's own files. Choose a tier, pick an ecosystem, or tap the map.</p>
+</header>
+<main class="app">
+ <section class="mapwrap" aria-label="Map of Antarctica">
+  <canvas id="map" tabindex="0" aria-label="Map of Antarctic ice-free ecosystems. Drag to pan, scroll or pinch to zoom, tap to see what is there." width="1443" height="856" class=""></canvas>
+  <div class="ctl tiers" role="group" aria-label="Classification tier">
+   <button data-tier="tier1" aria-pressed="false">Tier 1<small>Environments</small></button>
+   <button data-tier="tier2" aria-pressed="false">Tier 2<small>Habitat complexes</small></button>
+   <button data-tier="tier3" aria-pressed="true">Tier 3<small>Regional ecosystems</small></button>
+   <button data-tier="icefree" aria-pressed="false">Ice-free<small>Mapping sources</small></button>
+  </div>
+  <div class="ctl zoom">
+   <button id="zin" aria-label="Zoom in">+</button>
+   <button id="zout" aria-label="Zoom out">−</button>
+   <button id="zall" aria-label="Show all of Antarctica" style="font-size:15px">All</button>
+  </div>
+  <div class="ctl layers">
+   <label><input type="checkbox" id="optAspa" checked=""> <span class="full">Protected areas (ASPAs)</span><span class="short">ASPAs</span></label>
+   <label><input type="checkbox" id="optAcbr" checked=""> <span class="full">Bioregion names</span><span class="short">Names</span></label>
+   <label><input type="checkbox" id="optPlaces" checked=""> <span class="full">Place names</span><span class="short">Places</span></label>
+   <label><input type="checkbox" id="optTerrain" checked=""> <span class="full">Terrain (REMA)</span><span class="short">Terrain</span></label>
+   <label><input type="checkbox" id="optTiles"> <span class="full">Tile view (debug)</span><span class="short">Tiles</span></label>
+   <select id="jump" aria-label="Go to a bioregion"><option value="">Go to a bioregion…</option></select>
+  </div>
+  <div class="banner" id="banner" role="status"></div>
+  <div class="foot"><div class="sb"><i id="sbar" style="width: 45.7509px;"></i><span id="sbl">200 km</span></div><span id="ll">69.87°S 97.43°E</span><span id="status">overview, 6.4 km squares · <span class="lbl">read from </span>AADC: 22 KB · <span class="lbl">terrain from </span>GitHub: 2.7 MB</span></div>
+ </section>
+ <aside class="panel" aria-label="Ecosystems">
+  <div class="stats" id="stats"><div><b>87,686</b><span>km² of ice-free land</span></div>
+    <div><b>269</b><span>regional ecosystems</span></div>
+    <div><b>1.0%</b><span>inside ASPAs; 175 ecosystems have none</span></div></div>
+  <div class="scrollp">
+   <div id="dbg"></div>
+   <div id="here"></div>
+   <div id="sel"></div>
+   <div class="find">
+    <input id="q" type="search" placeholder="Search ecosystems or places" aria-label="Search ecosystems and place names">
+    <select id="sort" aria-label="Order the list"><option value="tree">By group</option><option value="area">Largest first</option><option value="prot">Least protected</option></select>
+   </div>
+   <div id="list" role="list"><div class="grp"><span class="sw" style="background:#4c7815"></span>E1B1 Mild coastal inclines and beaches</div><button class="row" role="listitem" data-sel="tier3:1" data-zoom="1" aria-current="null"><span class="sw" style="background:#406500"></span><span class="nm">Mild coastal inclines and beaches<small>North-east Antarctic Peninsula</small></span><span class="n">162 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:3" data-zoom="1" aria-current="null"><span class="sw" style="background:#436a00"></span><span class="nm">Mild coastal inclines and beaches<small>North-west Antarctic Peninsula</small></span><span class="n">606 km²<br>10% protected</span></button><button class="row" role="listitem" data-sel="tier3:10" data-zoom="1" aria-current="null"><span class="sw" style="background:#466f00"></span><span class="nm">Mild coastal inclines and beaches<small>Central South Antarctic Peninsula</small></span><span class="n">125 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:19" data-zoom="1" aria-current="null"><span class="sw" style="background:#49730b"></span><span class="nm">Mild coastal inclines and beaches<small>East Antarctica</small></span><span class="n">111 km²<br>10% protected</span></button><button class="row" role="listitem" data-sel="tier3:33" data-zoom="1" aria-current="null"><span class="sw" style="background:#4c7815"></span><span class="nm">Mild coastal inclines and beaches<small>South Victoria Land</small></span><span class="n">57 km²<br>0.9% protected</span></button><button class="row" role="listitem" data-sel="tier3:38" data-zoom="1" aria-current="null"><span class="sw" style="background:#4f7d1d"></span><span class="nm">Mild coastal inclines and beaches<small>Transantarctic Mountains</small></span><span class="n">437 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:45" data-zoom="1" aria-current="null"><span class="sw" style="background:#528124"></span><span class="nm">Mild coastal inclines and beaches<small>Marie Byrd Land</small></span><span class="n">126 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:208" data-zoom="1" aria-current="null"><span class="sw" style="background:#55862b"></span><span class="nm">Mild coastal inclines and beaches<small>Ellsworth Land</small></span><span class="n">11 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:233" data-zoom="1" aria-current="null"><span class="sw" style="background:#588b31"></span><span class="nm">Mild coastal inclines and beaches<small>South Antarctic Peninsula</small></span><span class="n">32 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#65d698"></span>E1B7 Dry lowland lichen fields</div><button class="row" role="listitem" data-sel="tier3:2" data-zoom="1" aria-current="null"><span class="sw" style="background:#56c281"></span><span class="nm">Dry lowland lichen fields<small>North-east Antarctic Peninsula</small></span><span class="n">462 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:6" data-zoom="1" aria-current="null"><span class="sw" style="background:#5ac787"></span><span class="nm">Dry lowland lichen fields<small>North-west Antarctic Peninsula</small></span><span class="n">367 km²<br>0.5% protected</span></button><button class="row" role="listitem" data-sel="tier3:26" data-zoom="1" aria-current="null"><span class="sw" style="background:#5dcc8d"></span><span class="nm">Dry lowland lichen fields<small>North Victoria Land_South Victoria Land</small></span><span class="n">1,321 km²<br>2.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:35" data-zoom="1" aria-current="null"><span class="sw" style="background:#61d192"></span><span class="nm">Dry lowland lichen fields<small>Transantarctic Mountains</small></span><span class="n">996 km²<br>0.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:43" data-zoom="1" aria-current="null"><span class="sw" style="background:#65d698"></span><span class="nm">Dry lowland lichen fields<small>Ellsworth Mountains</small></span><span class="n">110 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:47" data-zoom="1" aria-current="null"><span class="sw" style="background:#69db9e"></span><span class="nm">Dry lowland lichen fields<small>Marie Byrd Land</small></span><span class="n">68 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:49" data-zoom="1" aria-current="null"><span class="sw" style="background:#6de0a3"></span><span class="nm">Dry lowland lichen fields<small>South Antarctic Peninsula</small></span><span class="n">138 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:53" data-zoom="1" aria-current="null"><span class="sw" style="background:#70e5a9"></span><span class="nm">Dry lowland lichen fields<small>Prince Charles Mountains</small></span><span class="n">162 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:220" data-zoom="1" aria-current="null"><span class="sw" style="background:#74eaaf"></span><span class="nm">Dry lowland lichen fields<small>Enderby Land</small></span><span class="n">2 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#54b869"></span>E1B5 Subcoastal exposed mossy outcrops</div><button class="row" role="listitem" data-sel="tier3:4" data-zoom="1" aria-current="null"><span class="sw" style="background:#47a452"></span><span class="nm">Subcoastal exposed mossy outcrops<small>North-west Antarctic Peninsula</small></span><span class="n">77 km²<br>22% protected</span></button><button class="row" role="listitem" data-sel="tier3:15" data-zoom="1" aria-current="null"><span class="sw" style="background:#4aa958"></span><span class="nm">Subcoastal exposed mossy outcrops<small>Enderby Land</small></span><span class="n">765 km²<br>0.5% protected</span></button><button class="row" role="listitem" data-sel="tier3:18" data-zoom="1" aria-current="null"><span class="sw" style="background:#4dae5e"></span><span class="nm">Subcoastal exposed mossy outcrops<small>Dronning Maud Land</small></span><span class="n">90 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:20" data-zoom="1" aria-current="null"><span class="sw" style="background:#51b363"></span><span class="nm">Subcoastal exposed mossy outcrops<small>East Antarctica</small></span><span class="n">550 km²<br>2.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:24" data-zoom="1" aria-current="null"><span class="sw" style="background:#54b869"></span><span class="nm">Subcoastal exposed mossy outcrops<small>North Victoria Land_South Victoria Land</small></span><span class="n">560 km²<br>1.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:34" data-zoom="1" aria-current="null"><span class="sw" style="background:#57bd6f"></span><span class="nm">Subcoastal exposed mossy outcrops<small>Transantarctic Mountains</small></span><span class="n">619 km²<br>5.0% protected</span></button><button class="row" role="listitem" data-sel="tier3:48" data-zoom="1" aria-current="null"><span class="sw" style="background:#5bc274"></span><span class="nm">Subcoastal exposed mossy outcrops<small>Adélie Land</small></span><span class="n">167 km²<br>0.6% protected</span></button><button class="row" role="listitem" data-sel="tier3:227" data-zoom="1" aria-current="null"><span class="sw" style="background:#5ec77a"></span><span class="nm">Subcoastal exposed mossy outcrops<small>Marie Byrd Land</small></span><span class="n">2 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:234" data-zoom="1" aria-current="null"><span class="sw" style="background:#62cc80"></span><span class="nm">Subcoastal exposed mossy outcrops<small>South Antarctic Peninsula</small></span><span class="n">0 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#5cc781"></span>E1B6 Glacial outwash plains</div><button class="row" role="listitem" data-sel="tier3:5" data-zoom="1" aria-current="null"><span class="sw" style="background:#4eb36b"></span><span class="nm">Glacial outwash plains<small>North-west Antarctic Peninsula</small></span><span class="n">183 km²<br>7.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:12" data-zoom="1" aria-current="null"><span class="sw" style="background:#52b971"></span><span class="nm">Glacial outwash plains<small>Central South Antarctic Peninsula</small></span><span class="n">64 km²<br>6.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:16" data-zoom="1" aria-current="null"><span class="sw" style="background:#56be77"></span><span class="nm">Glacial outwash plains<small>Enderby Land</small></span><span class="n">126 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:23" data-zoom="1" aria-current="null"><span class="sw" style="background:#5ac47e"></span><span class="nm">Glacial outwash plains<small>North Victoria Land</small></span><span class="n">302 km²<br>0.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:32" data-zoom="1" aria-current="null"><span class="sw" style="background:#5eca84"></span><span class="nm">Glacial outwash plains<small>South Victoria Land</small></span><span class="n">933 km²<br>3.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:36" data-zoom="1" aria-current="null"><span class="sw" style="background:#62d08b"></span><span class="nm">Glacial outwash plains<small>Transantarctic Mountains</small></span><span class="n">64 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:52" data-zoom="1" aria-current="null"><span class="sw" style="background:#66d591"></span><span class="nm">Glacial outwash plains<small>Prince Charles Mountains</small></span><span class="n">116 km²<br>0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:211" data-zoom="1" aria-current="null"><span class="sw" style="background:#6bdb98"></span><span class="nm">Glacial outwash plains<small>Ellsworth Land</small></span><span class="n">1 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#4f872c"></span>E1B2 Meltwater-eroded flatlands</div><button class="row" role="listitem" data-sel="tier3:7" data-zoom="1" aria-current="null"><span class="sw" style="background:#43740d"></span><span class="nm">Meltwater-eroded flatlands<small>North-west Antarctic Peninsula</small></span><span class="n">161 km²<br>4.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:9" data-zoom="1" aria-current="null"><span class="sw" style="background:#467917"></span><span class="nm">Meltwater-eroded flatlands<small>Central South Antarctic Peninsula</small></span><span class="n">193 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:22" data-zoom="1" aria-current="null"><span class="sw" style="background:#497d1f"></span><span class="nm">Meltwater-eroded flatlands<small>East Antarctica</small></span><span class="n">51 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:27" data-zoom="1" aria-current="null"><span class="sw" style="background:#4c8226"></span><span class="nm">Meltwater-eroded flatlands<small>North Victoria Land</small></span><span class="n">151 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:30" data-zoom="1" aria-current="null"><span class="sw" style="background:#4f872c"></span><span class="nm">Meltwater-eroded flatlands<small>South Victoria Land</small></span><span class="n">188 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:40" data-zoom="1" aria-current="null"><span class="sw" style="background:#528c32"></span><span class="nm">Meltwater-eroded flatlands<small>Transantarctic Mountains</small></span><span class="n">139 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:42" data-zoom="1" aria-current="null"><span class="sw" style="background:#559138"></span><span class="nm">Meltwater-eroded flatlands<small>Ellsworth Mountains</small></span><span class="n">33 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:44" data-zoom="1" aria-current="null"><span class="sw" style="background:#58953e"></span><span class="nm">Meltwater-eroded flatlands<small>Marie Byrd Land</small></span><span class="n">145 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:209" data-zoom="1" aria-current="null"><span class="sw" style="background:#5b9a44"></span><span class="nm">Meltwater-eroded flatlands<small>Ellsworth Land</small></span><span class="n">17 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#50983f"></span>E1B3 Xeric valley floors</div><button class="row" role="listitem" data-sel="tier3:8" data-zoom="1" aria-current="null"><span class="sw" style="background:#448526"></span><span class="nm">Xeric valley floors<small>North-west Antarctic Peninsula</small></span><span class="n">93 km²<br>3.6% protected</span></button><button class="row" role="listitem" data-sel="tier3:11" data-zoom="1" aria-current="null"><span class="sw" style="background:#488b2f"></span><span class="nm">Xeric valley floors<small>Central South Antarctic Peninsula</small></span><span class="n">415 km²<br>12% protected</span></button><button class="row" role="listitem" data-sel="tier3:28" data-zoom="1" aria-current="null"><span class="sw" style="background:#4c9237"></span><span class="nm">Xeric valley floors<small>North Victoria Land</small></span><span class="n">256 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:31" data-zoom="1" aria-current="null"><span class="sw" style="background:#50983f"></span><span class="nm">Xeric valley floors<small>South Victoria Land</small></span><span class="n">1,348 km²<br>8.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:37" data-zoom="1" aria-current="null"><span class="sw" style="background:#549f47"></span><span class="nm">Xeric valley floors<small>Transantarctic Mountains</small></span><span class="n">511 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:41" data-zoom="1" aria-current="null"><span class="sw" style="background:#58a54e"></span><span class="nm">Xeric valley floors<small>Ellsworth Mountains</small></span><span class="n">90 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:50" data-zoom="1" aria-current="null"><span class="sw" style="background:#5dac56"></span><span class="nm">Xeric valley floors<small>South Antarctic Peninsula</small></span><span class="n">54 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#51a853"></span>E1B4 Exposed rocky flatlands</div><button class="row" role="listitem" data-sel="tier3:13" data-zoom="1" aria-current="null"><span class="sw" style="background:#45943c"></span><span class="nm">Exposed rocky flatlands<small>Central South Antarctic Peninsula</small></span><span class="n">51 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:14" data-zoom="1" aria-current="null"><span class="sw" style="background:#489942"></span><span class="nm">Exposed rocky flatlands<small>Enderby Land</small></span><span class="n">426 km²<br>0.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:21" data-zoom="1" aria-current="null"><span class="sw" style="background:#4b9e47"></span><span class="nm">Exposed rocky flatlands<small>East Antarctica</small></span><span class="n">520 km²<br>4.8% protected</span></button><button class="row" role="listitem" data-sel="tier3:25" data-zoom="1" aria-current="null"><span class="sw" style="background:#4ea34d"></span><span class="nm">Exposed rocky flatlands<small>North Victoria Land</small></span><span class="n">127 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:29" data-zoom="1" aria-current="null"><span class="sw" style="background:#51a853"></span><span class="nm">Exposed rocky flatlands<small>South Victoria Land</small></span><span class="n">517 km²<br>3.0% protected</span></button><button class="row" role="listitem" data-sel="tier3:39" data-zoom="1" aria-current="null"><span class="sw" style="background:#54ad59"></span><span class="nm">Exposed rocky flatlands<small>Transantarctic Mountains</small></span><span class="n">86 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:46" data-zoom="1" aria-current="null"><span class="sw" style="background:#57b25e"></span><span class="nm">Exposed rocky flatlands<small>Marie Byrd Land</small></span><span class="n">99 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:51" data-zoom="1" aria-current="null"><span class="sw" style="background:#5bb764"></span><span class="nm">Exposed rocky flatlands<small>Prince Charles Mountains</small></span><span class="n">1,101 km²<br>0.5% protected</span></button><button class="row" role="listitem" data-sel="tier3:210" data-zoom="1" aria-current="null"><span class="sw" style="background:#5ebc6a"></span><span class="nm">Exposed rocky flatlands<small>Ellsworth Land</small></span><span class="n">3 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#247965"></span>E2B1 Snowy midland tundra</div><button class="row" role="listitem" data-sel="tier3:54" data-zoom="1" aria-current="null"><span class="sw" style="background:#0c6752"></span><span class="nm">Snowy midland tundra<small>North-east Antarctic Peninsula</small></span><span class="n">169 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:57" data-zoom="1" aria-current="null"><span class="sw" style="background:#136b56"></span><span class="nm">Snowy midland tundra<small>North-west Antarctic Peninsula</small></span><span class="n">2,985 km²<br>0.6% protected</span></button><button class="row" role="listitem" data-sel="tier3:61" data-zoom="1" aria-current="null"><span class="sw" style="background:#186f5a"></span><span class="nm">Snowy midland tundra<small>Central South Antarctic Peninsula</small></span><span class="n">2,337 km²<br>0.5% protected</span></button><button class="row" role="listitem" data-sel="tier3:69" data-zoom="1" aria-current="null"><span class="sw" style="background:#1d735f"></span><span class="nm">Snowy midland tundra<small>North Victoria Land</small></span><span class="n">151 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:71" data-zoom="1" aria-current="null"><span class="sw" style="background:#227763"></span><span class="nm">Snowy midland tundra<small>Transantarctic Mountains</small></span><span class="n">681 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:75" data-zoom="1" aria-current="null"><span class="sw" style="background:#267b67"></span><span class="nm">Snowy midland tundra<small>Ellsworth Mountains</small></span><span class="n">57 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:78" data-zoom="1" aria-current="null"><span class="sw" style="background:#2b7f6b"></span><span class="nm">Snowy midland tundra<small>Marie Byrd Land</small></span><span class="n">83 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:80" data-zoom="1" aria-current="null"><span class="sw" style="background:#2f8370"></span><span class="nm">Snowy midland tundra<small>South Antarctic Peninsula</small></span><span class="n">352 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:200" data-zoom="1" aria-current="null"><span class="sw" style="background:#338774"></span><span class="nm">Snowy midland tundra<small>East Antarctica</small></span><span class="n">2 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:212" data-zoom="1" aria-current="null"><span class="sw" style="background:#378b79"></span><span class="nm">Snowy midland tundra<small>Ellsworth Land</small></span><span class="n">34 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#57bbba"></span>E2B3 Cool dry midland inclines</div><button class="row" role="listitem" data-sel="tier3:55" data-zoom="1" aria-current="null"><span class="sw" style="background:#43a8a5"></span><span class="nm">Cool dry midland inclines<small>North-east Antarctic Peninsula</small></span><span class="n">204 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:60" data-zoom="1" aria-current="null"><span class="sw" style="background:#46aba8"></span><span class="nm">Cool dry midland inclines<small>North-west Antarctic Peninsula</small></span><span class="n">557 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:62" data-zoom="1" aria-current="null"><span class="sw" style="background:#49aeab"></span><span class="nm">Cool dry midland inclines<small>Central South Antarctic Peninsula</small></span><span class="n">1,443 km²<br>0.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:65" data-zoom="1" aria-current="null"><span class="sw" style="background:#4cb1ae"></span><span class="nm">Cool dry midland inclines<small>Enderby Land</small></span><span class="n">292 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:66" data-zoom="1" aria-current="null"><span class="sw" style="background:#4fb4b2"></span><span class="nm">Cool dry midland inclines<small>Dronning Maud Land</small></span><span class="n">37 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:67" data-zoom="1" aria-current="null"><span class="sw" style="background:#52b7b5"></span><span class="nm">Cool dry midland inclines<small>North Victoria Land_South Victoria Land</small></span><span class="n">1,058 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:70" data-zoom="1" aria-current="null"><span class="sw" style="background:#55bab8"></span><span class="nm">Cool dry midland inclines<small>Transantarctic Mountains</small></span><span class="n">785 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:74" data-zoom="1" aria-current="null"><span class="sw" style="background:#59bcbc"></span><span class="nm">Cool dry midland inclines<small>Ellsworth Mountains</small></span><span class="n">386 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:79" data-zoom="1" aria-current="null"><span class="sw" style="background:#5cbfbf"></span><span class="nm">Cool dry midland inclines<small>Marie Byrd Land</small></span><span class="n">281 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:81" data-zoom="1" aria-current="null"><span class="sw" style="background:#5fc2c2"></span><span class="nm">Cool dry midland inclines<small>South Antarctic Peninsula</small></span><span class="n">1,703 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:189" data-zoom="1" aria-current="null"><span class="sw" style="background:#62c5c6"></span><span class="nm">Cool dry midland inclines<small>Adélie Land</small></span><span class="n">37 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:201" data-zoom="1" aria-current="null"><span class="sw" style="background:#65c8c9"></span><span class="nm">Cool dry midland inclines<small>East Antarctica</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:214" data-zoom="1" aria-current="null"><span class="sw" style="background:#68cbcc"></span><span class="nm">Cool dry midland inclines<small>Ellsworth Land</small></span><span class="n">37 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:232" data-zoom="1" aria-current="null"><span class="sw" style="background:#6bced0"></span><span class="nm">Cool dry midland inclines<small>Prince Charles Mountains</small></span><span class="n">0 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#369a8f"></span>E2B2 Meltwater-eroded midland tundra</div><button class="row" role="listitem" data-sel="tier3:56" data-zoom="1" aria-current="null"><span class="sw" style="background:#1f887b"></span><span class="nm">Meltwater-eroded midland tundra<small>North-east Antarctic Peninsula</small></span><span class="n">308 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:59" data-zoom="1" aria-current="null"><span class="sw" style="background:#268d80"></span><span class="nm">Meltwater-eroded midland tundra<small>North-west Antarctic Peninsula</small></span><span class="n">1,150 km²<br>2.7% protected</span></button><button class="row" role="listitem" data-sel="tier3:63" data-zoom="1" aria-current="null"><span class="sw" style="background:#2d9286"></span><span class="nm">Meltwater-eroded midland tundra<small>Central South Antarctic Peninsula</small></span><span class="n">588 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:73" data-zoom="1" aria-current="null"><span class="sw" style="background:#33978c"></span><span class="nm">Meltwater-eroded midland tundra<small>Transantarctic Mountains</small></span><span class="n">175 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:76" data-zoom="1" aria-current="null"><span class="sw" style="background:#399d92"></span><span class="nm">Meltwater-eroded midland tundra<small>Ellsworth Mountains</small></span><span class="n">115 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:198" data-zoom="1" aria-current="null"><span class="sw" style="background:#3fa298"></span><span class="nm">Meltwater-eroded midland tundra<small>Dronning Maud Land</small></span><span class="n">4 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:213" data-zoom="1" aria-current="null"><span class="sw" style="background:#44a79e"></span><span class="nm">Meltwater-eroded midland tundra<small>Ellsworth Land</small></span><span class="n">14 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:235" data-zoom="1" aria-current="null"><span class="sw" style="background:#4aada4"></span><span class="nm">Meltwater-eroded midland tundra<small>South Antarctic Peninsula</small></span><span class="n">3 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#83dbe4"></span>E2B4 Inland meltwater-eroded mid-highland mountain slopes</div><button class="row" role="listitem" data-sel="tier3:58" data-zoom="1" aria-current="null"><span class="sw" style="background:#6fc8ce"></span><span class="nm">Inland meltwater-eroded mid-highland mountain slopes<small>North-west Antarctic Peninsula</small></span><span class="n">414 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:64" data-zoom="1" aria-current="null"><span class="sw" style="background:#76ced5"></span><span class="nm">Inland meltwater-eroded mid-highland mountain slopes<small>Central South Antarctic Peninsula</small></span><span class="n">550 km²<br>0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:68" data-zoom="1" aria-current="null"><span class="sw" style="background:#7cd5dd"></span><span class="nm">Inland meltwater-eroded mid-highland mountain slopes<small>North Victoria Land_South Victoria Land</small></span><span class="n">587 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:72" data-zoom="1" aria-current="null"><span class="sw" style="background:#83dbe4"></span><span class="nm">Inland meltwater-eroded mid-highland mountain slopes<small>Transantarctic Mountains</small></span><span class="n">385 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:77" data-zoom="1" aria-current="null"><span class="sw" style="background:#8ae1eb"></span><span class="nm">Inland meltwater-eroded mid-highland mountain slopes<small>Marie Byrd Land</small></span><span class="n">129 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:82" data-zoom="1" aria-current="null"><span class="sw" style="background:#90e8f3"></span><span class="nm">Inland meltwater-eroded mid-highland mountain slopes<small>South Antarctic Peninsula</small></span><span class="n">561 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:215" data-zoom="1" aria-current="null"><span class="sw" style="background:#97eefa"></span><span class="nm">Inland meltwater-eroded mid-highland mountain slopes<small>Ellsworth Land</small></span><span class="n">33 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#a14f00"></span>E3B1 Sunny exposed low-midland hillslopes/screes</div><button class="row" role="listitem" data-sel="tier3:83" data-zoom="1" aria-current="null"><span class="sw" style="background:#8f3c00"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>North-east Antarctic Peninsula</small></span><span class="n">209 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:85" data-zoom="1" aria-current="null"><span class="sw" style="background:#934000"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>North-west Antarctic Peninsula</small></span><span class="n">205 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:88" data-zoom="1" aria-current="null"><span class="sw" style="background:#974400"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>Central South Antarctic Peninsula</small></span><span class="n">98 km²<br>6.5% protected</span></button><button class="row" role="listitem" data-sel="tier3:94" data-zoom="1" aria-current="null"><span class="sw" style="background:#9b4900"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>Dronning Maud Land</small></span><span class="n">1,393 km²<br>1.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:99" data-zoom="1" aria-current="null"><span class="sw" style="background:#9f4d00"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>North Victoria Land</small></span><span class="n">137 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:108" data-zoom="1" aria-current="null"><span class="sw" style="background:#a35103"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>Transantarctic Mountains</small></span><span class="n">93 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:115" data-zoom="1" aria-current="null"><span class="sw" style="background:#a7550a"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>South Antarctic Peninsula</small></span><span class="n">46 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:202" data-zoom="1" aria-current="null"><span class="sw" style="background:#ab5a10"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>East Antarctica</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:216" data-zoom="1" aria-current="null"><span class="sw" style="background:#af5e16"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>Ellsworth Land</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:221" data-zoom="1" aria-current="null"><span class="sw" style="background:#b4621a"></span><span class="nm">Sunny exposed low-midland hillslopes/screes<small>Enderby Land</small></span><span class="n">38 km²<br>&lt;0.1% protected</span></button><div class="grp"><span class="sw" style="background:#bb6900"></span>E3B2 Sunny sheltered midland hillslopes/screes</div><button class="row" role="listitem" data-sel="tier3:84" data-zoom="1" aria-current="null"><span class="sw" style="background:#a95600"></span><span class="nm">Sunny sheltered midland hillslopes/screes<small>North-west Antarctic Peninsula</small></span><span class="n">315 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:89" data-zoom="1" aria-current="null"><span class="sw" style="background:#ae5b00"></span><span class="nm">Sunny sheltered midland hillslopes/screes<small>Central South Antarctic Peninsula</small></span><span class="n">217 km²<br>0.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:97" data-zoom="1" aria-current="null"><span class="sw" style="background:#b36100"></span><span class="nm">Sunny sheltered midland hillslopes/screes<small>Dronning Maud Land</small></span><span class="n">171 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:101" data-zoom="1" aria-current="null"><span class="sw" style="background:#b86600"></span><span class="nm">Sunny sheltered midland hillslopes/screes<small>North Victoria Land</small></span><span class="n">130 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:110" data-zoom="1" aria-current="null"><span class="sw" style="background:#be6c06"></span><span class="nm">Sunny sheltered midland hillslopes/screes<small>Transantarctic Mountains</small></span><span class="n">70 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:114" data-zoom="1" aria-current="null"><span class="sw" style="background:#c37111"></span><span class="nm">Sunny sheltered midland hillslopes/screes<small>Adélie Land</small></span><span class="n">3 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:120" data-zoom="1" aria-current="null"><span class="sw" style="background:#c87719"></span><span class="nm">Sunny sheltered midland hillslopes/screes<small>Prince Charles Mountains</small></span><span class="n">146 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:222" data-zoom="1" aria-current="null"><span class="sw" style="background:#cd7d20"></span><span class="nm">Sunny sheltered midland hillslopes/screes<small>Enderby Land</small></span><span class="n">7 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#d38400"></span>E3B3 Freeze-thaw slopes</div><button class="row" role="listitem" data-sel="tier3:86" data-zoom="1" aria-current="null"><span class="sw" style="background:#c17000"></span><span class="nm">Freeze-thaw slopes<small>North-west Antarctic Peninsula</small></span><span class="n">125 km²<br>0.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:91" data-zoom="1" aria-current="null"><span class="sw" style="background:#c47300"></span><span class="nm">Freeze-thaw slopes<small>Central South Antarctic Peninsula</small></span><span class="n">334 km²<br>1.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:92" data-zoom="1" aria-current="null"><span class="sw" style="background:#c77700"></span><span class="nm">Freeze-thaw slopes<small>Enderby Land</small></span><span class="n">380 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:95" data-zoom="1" aria-current="null"><span class="sw" style="background:#ca7a00"></span><span class="nm">Freeze-thaw slopes<small>Dronning Maud Land</small></span><span class="n">214 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:102" data-zoom="1" aria-current="null"><span class="sw" style="background:#cd7d00"></span><span class="nm">Freeze-thaw slopes<small>North Victoria Land</small></span><span class="n">596 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:104" data-zoom="1" aria-current="null"><span class="sw" style="background:#d08100"></span><span class="nm">Freeze-thaw slopes<small>South Victoria Land</small></span><span class="n">560 km²<br>0.6% protected</span></button><button class="row" role="listitem" data-sel="tier3:111" data-zoom="1" aria-current="null"><span class="sw" style="background:#d38400"></span><span class="nm">Freeze-thaw slopes<small>Transantarctic Mountains</small></span><span class="n">250 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:112" data-zoom="1" aria-current="null"><span class="sw" style="background:#d68709"></span><span class="nm">Freeze-thaw slopes<small>Ellsworth Mountains</small></span><span class="n">31 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:116" data-zoom="1" aria-current="null"><span class="sw" style="background:#d98b11"></span><span class="nm">Freeze-thaw slopes<small>South Antarctic Peninsula</small></span><span class="n">263 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:118" data-zoom="1" aria-current="null"><span class="sw" style="background:#dc8e17"></span><span class="nm">Freeze-thaw slopes<small>Prince Charles Mountains</small></span><span class="n">328 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:190" data-zoom="1" aria-current="null"><span class="sw" style="background:#df921d"></span><span class="nm">Freeze-thaw slopes<small>Adélie Land</small></span><span class="n">1 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:203" data-zoom="1" aria-current="null"><span class="sw" style="background:#e29522"></span><span class="nm">Freeze-thaw slopes<small>East Antarctica</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:228" data-zoom="1" aria-current="null"><span class="sw" style="background:#e59826"></span><span class="nm">Freeze-thaw slopes<small>Marie Byrd Land</small></span><span class="n">22 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#e3a434"></span>E3B4 Sunny dry mid-highland sheltered mountain slopes</div><button class="row" role="listitem" data-sel="tier3:87" data-zoom="1" aria-current="null"><span class="sw" style="background:#d19019"></span><span class="nm">Sunny dry mid-highland sheltered mountain slopes<small>North-west Antarctic Peninsula</small></span><span class="n">106 km²<br>0.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:98" data-zoom="1" aria-current="null"><span class="sw" style="background:#d79623"></span><span class="nm">Sunny dry mid-highland sheltered mountain slopes<small>Dronning Maud Land</small></span><span class="n">285 km²<br>1.8% protected</span></button><button class="row" role="listitem" data-sel="tier3:103" data-zoom="1" aria-current="null"><span class="sw" style="background:#dd9d2c"></span><span class="nm">Sunny dry mid-highland sheltered mountain slopes<small>North Victoria Land</small></span><span class="n">834 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:106" data-zoom="1" aria-current="null"><span class="sw" style="background:#e3a434"></span><span class="nm">Sunny dry mid-highland sheltered mountain slopes<small>South Victoria Land</small></span><span class="n">354 km²<br>12% protected</span></button><button class="row" role="listitem" data-sel="tier3:109" data-zoom="1" aria-current="null"><span class="sw" style="background:#e9ab3c"></span><span class="nm">Sunny dry mid-highland sheltered mountain slopes<small>Transantarctic Mountains</small></span><span class="n">703 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:117" data-zoom="1" aria-current="null"><span class="sw" style="background:#efb243"></span><span class="nm">Sunny dry mid-highland sheltered mountain slopes<small>South Antarctic Peninsula</small></span><span class="n">63 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:223" data-zoom="1" aria-current="null"><span class="sw" style="background:#f5b94a"></span><span class="nm">Sunny dry mid-highland sheltered mountain slopes<small>Enderby Land</small></span><span class="n">21 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#f3c35b"></span>E3B5 Sunny mid-highland arid exposed nunatak faces and mountain slopes</div><button class="row" role="listitem" data-sel="tier3:90" data-zoom="1" aria-current="null"><span class="sw" style="background:#e2ae47"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>Central South Antarctic Peninsula</small></span><span class="n">94 km²<br>0.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:93" data-zoom="1" aria-current="null"><span class="sw" style="background:#e6b34c"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>Enderby Land</small></span><span class="n">114 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:96" data-zoom="1" aria-current="null"><span class="sw" style="background:#eab951"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>Dronning Maud Land</small></span><span class="n">723 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:100" data-zoom="1" aria-current="null"><span class="sw" style="background:#efbe56"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>North Victoria Land</small></span><span class="n">707 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:105" data-zoom="1" aria-current="null"><span class="sw" style="background:#f3c35b"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>South Victoria Land</small></span><span class="n">980 km²<br>7.5% protected</span></button><button class="row" role="listitem" data-sel="tier3:107" data-zoom="1" aria-current="null"><span class="sw" style="background:#f7c860"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>Transantarctic Mountains</small></span><span class="n">330 km²<br>0.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:113" data-zoom="1" aria-current="null"><span class="sw" style="background:#fcce65"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>Marie Byrd Land</small></span><span class="n">80 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:119" data-zoom="1" aria-current="null"><span class="sw" style="background:#ffd36a"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>Prince Charles Mountains</small></span><span class="n">1,209 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:191" data-zoom="1" aria-current="null"><span class="sw" style="background:#ffd86f"></span><span class="nm">Sunny mid-highland arid exposed nunatak faces and mountain slopes<small>Adélie Land</small></span><span class="n">0 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#6d59a9"></span>E4B1 Exposed midland escarpments</div><button class="row" role="listitem" data-sel="tier3:121" data-zoom="1" aria-current="null"><span class="sw" style="background:#5a4997"></span><span class="nm">Exposed midland escarpments.<small>North-east Antarctic Peninsula</small></span><span class="n">23 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:122" data-zoom="1" aria-current="null"><span class="sw" style="background:#5d4b9a"></span><span class="nm">Exposed midland escarpments.<small>North-west Antarctic Peninsula</small></span><span class="n">176 km²<br>0.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:125" data-zoom="1" aria-current="null"><span class="sw" style="background:#604e9d"></span><span class="nm">Exposed midland escarpments.<small>Central South Antarctic Peninsula</small></span><span class="n">57 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:127" data-zoom="1" aria-current="null"><span class="sw" style="background:#6351a0"></span><span class="nm">Exposed midland escarpments.<small>Enderby Land</small></span><span class="n">124 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:129" data-zoom="1" aria-current="null"><span class="sw" style="background:#6654a3"></span><span class="nm">Exposed midland escarpments.<small>Dronning Maud Land</small></span><span class="n">763 km²<br>0.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:134" data-zoom="1" aria-current="null"><span class="sw" style="background:#6a56a6"></span><span class="nm">Exposed midland escarpments.<small>North Victoria Land_South Victoria Land</small></span><span class="n">773 km²<br>0.7% protected</span></button><button class="row" role="listitem" data-sel="tier3:139" data-zoom="1" aria-current="null"><span class="sw" style="background:#6d59a9"></span><span class="nm">Exposed midland escarpments.<small>Transantarctic Mountains</small></span><span class="n">1,622 km²<br>0.5% protected</span></button><button class="row" role="listitem" data-sel="tier3:144" data-zoom="1" aria-current="null"><span class="sw" style="background:#705cac"></span><span class="nm">Exposed midland escarpments.<small>Ellsworth Mountains</small></span><span class="n">362 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:151" data-zoom="1" aria-current="null"><span class="sw" style="background:#745faf"></span><span class="nm">Exposed midland escarpments.<small>South Antarctic Peninsula</small></span><span class="n">74 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:155" data-zoom="1" aria-current="null"><span class="sw" style="background:#7761b2"></span><span class="nm">Exposed midland escarpments.<small>Prince Charles Mountains</small></span><span class="n">153 km²<br>0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:192" data-zoom="1" aria-current="null"><span class="sw" style="background:#7a64b5"></span><span class="nm">Exposed midland escarpments.<small>Adélie Land</small></span><span class="n">1 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:204" data-zoom="1" aria-current="null"><span class="sw" style="background:#7e67b8"></span><span class="nm">Exposed midland escarpments.<small>East Antarctica</small></span><span class="n">1 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:217" data-zoom="1" aria-current="null"><span class="sw" style="background:#816abb"></span><span class="nm">Exposed midland escarpments.<small>Ellsworth Land</small></span><span class="n">0 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#f1aff9"></span>E4B6 Highland sheltered escarpments</div><button class="row" role="listitem" data-sel="tier3:123" data-zoom="1" aria-current="null"><span class="sw" style="background:#db9de8"></span><span class="nm">Highland sheltered escarpments<small>North-west Antarctic Peninsula</small></span><span class="n">96 km²<br>0.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:124" data-zoom="1" aria-current="null"><span class="sw" style="background:#e3a4ee"></span><span class="nm">Highland sheltered escarpments<small>Central South Antarctic Peninsula</small></span><span class="n">218 km²<br>0.8% protected</span></button><button class="row" role="listitem" data-sel="tier3:131" data-zoom="1" aria-current="null"><span class="sw" style="background:#ecabf5"></span><span class="nm">Highland sheltered escarpments<small>Dronning Maud Land</small></span><span class="n">174 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:136" data-zoom="1" aria-current="null"><span class="sw" style="background:#f6b3fd"></span><span class="nm">Highland sheltered escarpments<small>North Victoria Land_South Victoria Land</small></span><span class="n">849 km²<br>4.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:142" data-zoom="1" aria-current="null"><span class="sw" style="background:#ffbaff"></span><span class="nm">Highland sheltered escarpments<small>Transantarctic Mountains</small></span><span class="n">2,976 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:148" data-zoom="1" aria-current="null"><span class="sw" style="background:#ffc2ff"></span><span class="nm">Highland sheltered escarpments<small>Ellsworth Mountains</small></span><span class="n">343 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#a277d1"></span>E4B3 Sheltered dry highland escarpments</div><button class="row" role="listitem" data-sel="tier3:126" data-zoom="1" aria-current="null"><span class="sw" style="background:#8d66bf"></span><span class="nm">Sheltered dry highland escarpments<small>Central South Antarctic Peninsula</small></span><span class="n">163 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:133" data-zoom="1" aria-current="null"><span class="sw" style="background:#936bc4"></span><span class="nm">Sheltered dry highland escarpments<small>North Victoria Land_South Victoria Land</small></span><span class="n">1,798 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:143" data-zoom="1" aria-current="null"><span class="sw" style="background:#9970c9"></span><span class="nm">Sheltered dry highland escarpments<small>Transantarctic Mountains</small></span><span class="n">1,864 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:146" data-zoom="1" aria-current="null"><span class="sw" style="background:#9f75ce"></span><span class="nm">Sheltered dry highland escarpments<small>Ellsworth Mountains</small></span><span class="n">159 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:149" data-zoom="1" aria-current="null"><span class="sw" style="background:#a579d4"></span><span class="nm">Sheltered dry highland escarpments<small>Marie Byrd Land</small></span><span class="n">184 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:153" data-zoom="1" aria-current="null"><span class="sw" style="background:#ab7ed9"></span><span class="nm">Sheltered dry highland escarpments<small>South Antarctic Peninsula</small></span><span class="n">279 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:199" data-zoom="1" aria-current="null"><span class="sw" style="background:#b183de"></span><span class="nm">Sheltered dry highland escarpments<small>Dronning Maud Land</small></span><span class="n">41 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:218" data-zoom="1" aria-current="null"><span class="sw" style="background:#b888e3"></span><span class="nm">Sheltered dry highland escarpments<small>Ellsworth Land</small></span><span class="n">1 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#d89bed"></span>E4B5 Highland clear transitional mountain slopes</div><button class="row" role="listitem" data-sel="tier3:128" data-zoom="1" aria-current="null"><span class="sw" style="background:#c289db"></span><span class="nm">Highland clear transitional mountain slopes<small>Enderby Land</small></span><span class="n">130 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:132" data-zoom="1" aria-current="null"><span class="sw" style="background:#c98fe1"></span><span class="nm">Highland clear transitional mountain slopes<small>North Victoria Land_South Victoria Land</small></span><span class="n">1,822 km²<br>2.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:138" data-zoom="1" aria-current="null"><span class="sw" style="background:#d195e7"></span><span class="nm">Highland clear transitional mountain slopes<small>Transantarctic Mountains</small></span><span class="n">2,305 km²<br>0.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:145" data-zoom="1" aria-current="null"><span class="sw" style="background:#d89bed"></span><span class="nm">Highland clear transitional mountain slopes<small>Ellsworth Mountains</small></span><span class="n">269 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:152" data-zoom="1" aria-current="null"><span class="sw" style="background:#dfa1f3"></span><span class="nm">Highland clear transitional mountain slopes<small>South Antarctic Peninsula</small></span><span class="n">133 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:154" data-zoom="1" aria-current="null"><span class="sw" style="background:#e7a7f9"></span><span class="nm">Highland clear transitional mountain slopes<small>Prince Charles Mountains</small></span><span class="n">439 km²<br>1.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:205" data-zoom="1" aria-current="null"><span class="sw" style="background:#efadff"></span><span class="nm">Highland clear transitional mountain slopes<small>East Antarctica</small></span><span class="n">0 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#bd88e1"></span>E4B4 Highland clear arid mountain slopes</div><button class="row" role="listitem" data-sel="tier3:130" data-zoom="1" aria-current="null"><span class="sw" style="background:#a777cf"></span><span class="nm">Highland clear arid mountain slopes<small>Dronning Maud Land</small></span><span class="n">665 km²<br>0.6% protected</span></button><button class="row" role="listitem" data-sel="tier3:135" data-zoom="1" aria-current="null"><span class="sw" style="background:#b27fd8"></span><span class="nm">Highland clear arid mountain slopes<small>North Victoria Land</small></span><span class="n">1,117 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:137" data-zoom="1" aria-current="null"><span class="sw" style="background:#bd88e1"></span><span class="nm">Highland clear arid mountain slopes<small>South Victoria Land</small></span><span class="n">1,300 km²<br>4.9% protected</span></button><button class="row" role="listitem" data-sel="tier3:141" data-zoom="1" aria-current="null"><span class="sw" style="background:#c891ea"></span><span class="nm">Highland clear arid mountain slopes<small>Transantarctic Mountains</small></span><span class="n">738 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:156" data-zoom="1" aria-current="null"><span class="sw" style="background:#d39af3"></span><span class="nm">Highland clear arid mountain slopes<small>Prince Charles Mountains</small></span><span class="n">210 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#8768bd"></span>E4B2 Cloudy escarpments</div><button class="row" role="listitem" data-sel="tier3:140" data-zoom="1" aria-current="null"><span class="sw" style="background:#7357ab"></span><span class="nm">Cloudy escarpments<small>Transantarctic Mountains</small></span><span class="n">252 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:147" data-zoom="1" aria-current="null"><span class="sw" style="background:#8768bd"></span><span class="nm">Cloudy escarpments<small>Ellsworth Mountains</small></span><span class="n">115 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:150" data-zoom="1" aria-current="null"><span class="sw" style="background:#9c79cf"></span><span class="nm">Cloudy escarpments<small>Adélie Land</small></span><span class="n">1 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#759ffc"></span>E5B4 Remote arid highland bowls</div><button class="row" role="listitem" data-sel="tier3:157" data-zoom="1" aria-current="null"><span class="sw" style="background:#5e8de7"></span><span class="nm">Remote arid highland bowls<small>North-west Antarctic Peninsula</small></span><span class="n">4 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:163" data-zoom="1" aria-current="null"><span class="sw" style="background:#6492ec"></span><span class="nm">Remote arid highland bowls<small>Dronning Maud Land</small></span><span class="n">601 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:168" data-zoom="1" aria-current="null"><span class="sw" style="background:#6a96f2"></span><span class="nm">Remote arid highland bowls<small>North Victoria Land</small></span><span class="n">328 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:170" data-zoom="1" aria-current="null"><span class="sw" style="background:#6f9bf7"></span><span class="nm">Remote arid highland bowls<small>South Victoria Land</small></span><span class="n">336 km²<br>0.6% protected</span></button><button class="row" role="listitem" data-sel="tier3:175" data-zoom="1" aria-current="null"><span class="sw" style="background:#759ffc"></span><span class="nm">Remote arid highland bowls<small>Transantarctic Mountains</small></span><span class="n">1,851 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:179" data-zoom="1" aria-current="null"><span class="sw" style="background:#7ba3ff"></span><span class="nm">Remote arid highland bowls<small>Ellsworth Mountains</small></span><span class="n">542 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:188" data-zoom="1" aria-current="null"><span class="sw" style="background:#80a8ff"></span><span class="nm">Remote arid highland bowls<small>Prince Charles Mountains</small></span><span class="n">303 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:197" data-zoom="1" aria-current="null"><span class="sw" style="background:#86acff"></span><span class="nm">Remote arid highland bowls<small>Central South Antarctic Peninsula</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:239" data-zoom="1" aria-current="null"><span class="sw" style="background:#8cb1ff"></span><span class="nm">Remote arid highland bowls<small>South Antarctic Peninsula</small></span><span class="n">17 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#558ee5"></span>E5B3 Exposed midland meltwater plateaus</div><button class="row" role="listitem" data-sel="tier3:158" data-zoom="1" aria-current="null"><span class="sw" style="background:#3d7dd0"></span><span class="nm">Exposed midland meltwater plateaus<small>Enderby Land</small></span><span class="n">400 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:166" data-zoom="1" aria-current="null"><span class="sw" style="background:#4280d4"></span><span class="nm">Exposed midland meltwater plateaus<small>North Victoria Land_South Victoria Land</small></span><span class="n">775 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:174" data-zoom="1" aria-current="null"><span class="sw" style="background:#4784d8"></span><span class="nm">Exposed midland meltwater plateaus<small>Transantarctic Mountains</small></span><span class="n">465 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:178" data-zoom="1" aria-current="null"><span class="sw" style="background:#4c87dd"></span><span class="nm">Exposed midland meltwater plateaus<small>Ellsworth Mountains</small></span><span class="n">254 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:182" data-zoom="1" aria-current="null"><span class="sw" style="background:#508be1"></span><span class="nm">Exposed midland meltwater plateaus<small>Marie Byrd Land</small></span><span class="n">50 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:184" data-zoom="1" aria-current="null"><span class="sw" style="background:#558ee5"></span><span class="nm">Exposed midland meltwater plateaus<small>Prince Charles Mountains</small></span><span class="n">395 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:194" data-zoom="1" aria-current="null"><span class="sw" style="background:#5a91e9"></span><span class="nm">Exposed midland meltwater plateaus<small>Adélie Land</small></span><span class="n">4 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:196" data-zoom="1" aria-current="null"><span class="sw" style="background:#5e95ed"></span><span class="nm">Exposed midland meltwater plateaus<small>Central South Antarctic Peninsula</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:206" data-zoom="1" aria-current="null"><span class="sw" style="background:#6399f2"></span><span class="nm">Exposed midland meltwater plateaus<small>East Antarctica</small></span><span class="n">20 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:219" data-zoom="1" aria-current="null"><span class="sw" style="background:#689cf6"></span><span class="nm">Exposed midland meltwater plateaus<small>Ellsworth Land</small></span><span class="n">9 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:238" data-zoom="1" aria-current="null"><span class="sw" style="background:#6ca0fa"></span><span class="nm">Exposed midland meltwater plateaus<small>South Antarctic Peninsula</small></span><span class="n">15 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#377eca"></span>E5B2 Exposed remote plateaus and nunatak fringes</div><button class="row" role="listitem" data-sel="tier3:159" data-zoom="1" aria-current="null"><span class="sw" style="background:#196db5"></span><span class="nm">Exposed remote plateaus and nunatak fringes<small>Enderby Land</small></span><span class="n">113 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:161" data-zoom="1" aria-current="null"><span class="sw" style="background:#2473bc"></span><span class="nm">Exposed remote plateaus and nunatak fringes<small>Dronning Maud Land</small></span><span class="n">102 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:169" data-zoom="1" aria-current="null"><span class="sw" style="background:#2e78c3"></span><span class="nm">Exposed remote plateaus and nunatak fringes<small>North Victoria Land</small></span><span class="n">54 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:176" data-zoom="1" aria-current="null"><span class="sw" style="background:#377eca"></span><span class="nm">Exposed remote plateaus and nunatak fringes<small>Transantarctic Mountains</small></span><span class="n">136 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:181" data-zoom="1" aria-current="null"><span class="sw" style="background:#3f84d1"></span><span class="nm">Exposed remote plateaus and nunatak fringes<small>Ellsworth Mountains</small></span><span class="n">262 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:229" data-zoom="1" aria-current="null"><span class="sw" style="background:#488ad8"></span><span class="nm">Exposed remote plateaus and nunatak fringes<small>Marie Byrd Land</small></span><span class="n">6 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:237" data-zoom="1" aria-current="null"><span class="sw" style="background:#508fdf"></span><span class="nm">Exposed remote plateaus and nunatak fringes<small>South Antarctic Peninsula</small></span><span class="n">0 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#b5c2ff"></span>E5B6 Windy highland moraine fields</div><button class="row" role="listitem" data-sel="tier3:160" data-zoom="1" aria-current="null"><span class="sw" style="background:#a0b0eb"></span><span class="nm">Windy highland moraine fields<small>Dronning Maud Land</small></span><span class="n">1,432 km²<br>0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:167" data-zoom="1" aria-current="null"><span class="sw" style="background:#a5b4f0"></span><span class="nm">Windy highland moraine fields<small>North Victoria Land_South Victoria Land</small></span><span class="n">584 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:173" data-zoom="1" aria-current="null"><span class="sw" style="background:#aab9f5"></span><span class="nm">Windy highland moraine fields<small>Transantarctic Mountains</small></span><span class="n">1,058 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:183" data-zoom="1" aria-current="null"><span class="sw" style="background:#b0bdfa"></span><span class="nm">Windy highland moraine fields<small>Marie Byrd Land</small></span><span class="n">36 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:186" data-zoom="1" aria-current="null"><span class="sw" style="background:#b5c2ff"></span><span class="nm">Windy highland moraine fields<small>Prince Charles Mountains</small></span><span class="n">226 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:195" data-zoom="1" aria-current="null"><span class="sw" style="background:#bac7ff"></span><span class="nm">Windy highland moraine fields<small>Adélie Land</small></span><span class="n">16 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:207" data-zoom="1" aria-current="null"><span class="sw" style="background:#c0cbff"></span><span class="nm">Windy highland moraine fields<small>East Antarctica</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:226" data-zoom="1" aria-current="null"><span class="sw" style="background:#c5d0ff"></span><span class="nm">Windy highland moraine fields<small>Enderby Land</small></span><span class="n">12 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:231" data-zoom="1" aria-current="null"><span class="sw" style="background:#cbd5ff"></span><span class="nm">Windy highland moraine fields<small>North-west Antarctic Peninsula</small></span><span class="n">1 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#0f6daf"></span>E5B1 Windy high plains/flatlands</div><button class="row" role="listitem" data-sel="tier3:162" data-zoom="1" aria-current="null"><span class="sw" style="background:#005c9b"></span><span class="nm">Windy high plains/flatlands<small>Dronning Maud Land</small></span><span class="n">432 km²<br>&lt;0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:164" data-zoom="1" aria-current="null"><span class="sw" style="background:#0060a0"></span><span class="nm">Windy high plains/flatlands<small>East Antarctica</small></span><span class="n">35 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:172" data-zoom="1" aria-current="null"><span class="sw" style="background:#0065a5"></span><span class="nm">Windy high plains/flatlands<small>Transantarctic Mountains</small></span><span class="n">592 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:180" data-zoom="1" aria-current="null"><span class="sw" style="background:#0069aa"></span><span class="nm">Windy high plains/flatlands<small>Ellsworth Mountains</small></span><span class="n">221 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:187" data-zoom="1" aria-current="null"><span class="sw" style="background:#0f6daf"></span><span class="nm">Windy high plains/flatlands<small>Prince Charles Mountains</small></span><span class="n">441 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:193" data-zoom="1" aria-current="null"><span class="sw" style="background:#1a71b4"></span><span class="nm">Windy high plains/flatlands<small>Adélie Land</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:224" data-zoom="1" aria-current="null"><span class="sw" style="background:#2376b9"></span><span class="nm">Windy high plains/flatlands<small>Enderby Land</small></span><span class="n">7 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:230" data-zoom="1" aria-current="null"><span class="sw" style="background:#2a7abe"></span><span class="nm">Windy high plains/flatlands<small>North-west Antarctic Peninsula</small></span><span class="n">1 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:236" data-zoom="1" aria-current="null"><span class="sw" style="background:#317ec4"></span><span class="nm">Windy high plains/flatlands<small>South Antarctic Peninsula</small></span><span class="n">0 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#95b0ff"></span>E5B5 Windy xeric plateaus and moraine fields</div><button class="row" role="listitem" data-sel="tier3:165" data-zoom="1" aria-current="null"><span class="sw" style="background:#7f9eeb"></span><span class="nm">Windy xeric plateaus and moraine fields<small>North Victoria Land</small></span><span class="n">498 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:171" data-zoom="1" aria-current="null"><span class="sw" style="background:#8aa7f5"></span><span class="nm">Windy xeric plateaus and moraine fields<small>South Victoria Land</small></span><span class="n">412 km²<br>0.1% protected</span></button><button class="row" role="listitem" data-sel="tier3:177" data-zoom="1" aria-current="null"><span class="sw" style="background:#95b0ff"></span><span class="nm">Windy xeric plateaus and moraine fields<small>Transantarctic Mountains</small></span><span class="n">831 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:185" data-zoom="1" aria-current="null"><span class="sw" style="background:#a0b9ff"></span><span class="nm">Windy xeric plateaus and moraine fields<small>Prince Charles Mountains</small></span><span class="n">1,495 km²<br>1.5% protected</span></button><button class="row" role="listitem" data-sel="tier3:225" data-zoom="1" aria-current="null"><span class="sw" style="background:#abc2ff"></span><span class="nm">Windy xeric plateaus and moraine fields<small>Enderby Land</small></span><span class="n">8 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#71e5af"></span>E1B8 Penguin colonies</div><button class="row" role="listitem" data-sel="tier3:240" data-zoom="1" aria-current="null"><span class="sw" style="background:#61d198"></span><span class="nm">Penguin colonies<small>Adélie Land</small></span><span class="n">3 km²<br>7.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:242" data-zoom="1" aria-current="null"><span class="sw" style="background:#64d49c"></span><span class="nm">Penguin colonies<small>Central South Antarctic Peninsula</small></span><span class="n">0 km²<br>17% protected</span></button><button class="row" role="listitem" data-sel="tier3:244" data-zoom="1" aria-current="null"><span class="sw" style="background:#67d8a1"></span><span class="nm">Penguin colonies<small>East Antarctica</small></span><span class="n">4 km²<br>7.6% protected</span></button><button class="row" role="listitem" data-sel="tier3:247" data-zoom="1" aria-current="null"><span class="sw" style="background:#6adca5"></span><span class="nm">Penguin colonies<small>Ellsworth Land</small></span><span class="n">1 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:250" data-zoom="1" aria-current="null"><span class="sw" style="background:#6ddfa9"></span><span class="nm">Penguin colonies<small>Enderby Land</small></span><span class="n">2 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:252" data-zoom="1" aria-current="null"><span class="sw" style="background:#70e3ad"></span><span class="nm">Penguin colonies<small>Marie Byrd Land</small></span><span class="n">1 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:255" data-zoom="1" aria-current="null"><span class="sw" style="background:#72e7b1"></span><span class="nm">Penguin colonies<small>North-east Antarctic Peninsula</small></span><span class="n">2 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:257" data-zoom="1" aria-current="null"><span class="sw" style="background:#75ebb5"></span><span class="nm">Penguin colonies<small>North-west Antarctic Peninsula</small></span><span class="n">29 km²<br>9.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:260" data-zoom="1" aria-current="null"><span class="sw" style="background:#78eeb9"></span><span class="nm">Penguin colonies<small>North Victoria Land</small></span><span class="n">3 km²<br>16% protected</span></button><button class="row" role="listitem" data-sel="tier3:263" data-zoom="1" aria-current="null"><span class="sw" style="background:#7bf2be"></span><span class="nm">Penguin colonies<small>Prince Charles Mountains</small></span><span class="n">2 km²<br>12% protected</span></button><button class="row" role="listitem" data-sel="tier3:265" data-zoom="1" aria-current="null"><span class="sw" style="background:#7ef6c2"></span><span class="nm">Penguin colonies<small>South Antarctic Peninsula</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:266" data-zoom="1" aria-current="null"><span class="sw" style="background:#81f9c6"></span><span class="nm">Penguin colonies<small>South Victoria Land</small></span><span class="n">2 km²<br>48% protected</span></button><div class="grp"><span class="sw" style="background:#17b0e6"></span>L Lakes</div><button class="row" role="listitem" data-sel="tier3:241" data-zoom="1" aria-current="null"><span class="sw" style="background:#009ed0"></span><span class="nm">Lakes<small>Adélie Land</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:243" data-zoom="1" aria-current="null"><span class="sw" style="background:#00a1d4"></span><span class="nm">Lakes<small>Dronning Maud Land</small></span><span class="n">12 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:246" data-zoom="1" aria-current="null"><span class="sw" style="background:#00a4d8"></span><span class="nm">Lakes<small>East Antarctica</small></span><span class="n">57 km²<br>4.3% protected</span></button><button class="row" role="listitem" data-sel="tier3:249" data-zoom="1" aria-current="null"><span class="sw" style="background:#00a8dc"></span><span class="nm">Lakes<small>Ellsworth Mountains</small></span><span class="n">0 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:251" data-zoom="1" aria-current="null"><span class="sw" style="background:#00abe0"></span><span class="nm">Lakes<small>Enderby Land</small></span><span class="n">8 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:254" data-zoom="1" aria-current="null"><span class="sw" style="background:#10aee4"></span><span class="nm">Lakes<small>Marie Byrd Land</small></span><span class="n">16 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:256" data-zoom="1" aria-current="null"><span class="sw" style="background:#1db2e8"></span><span class="nm">Lakes<small>North-east Antarctic Peninsula</small></span><span class="n">4 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:259" data-zoom="1" aria-current="null"><span class="sw" style="background:#26b5ec"></span><span class="nm">Lakes<small>North-west Antarctic Peninsula</small></span><span class="n">2 km²<br>11% protected</span></button><button class="row" role="listitem" data-sel="tier3:262" data-zoom="1" aria-current="null"><span class="sw" style="background:#2db8f0"></span><span class="nm">Lakes<small>North Victoria Land</small></span><span class="n">11 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:264" data-zoom="1" aria-current="null"><span class="sw" style="background:#34bcf4"></span><span class="nm">Lakes<small>Prince Charles Mountains</small></span><span class="n">80 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:269" data-zoom="1" aria-current="null"><span class="sw" style="background:#3bbff8"></span><span class="nm">Lakes<small>South Victoria Land</small></span><span class="n">93 km²<br>4.0% protected</span></button><button class="row" role="listitem" data-sel="tier3:270" data-zoom="1" aria-current="null"><span class="sw" style="background:#41c2fc"></span><span class="nm">Lakes<small>Transantarctic Mountains</small></span><span class="n">49 km²<br>0.4% protected</span></button><div class="grp"><span class="sw" style="background:#ffa066"></span>G3 Non-volcanic geothermal ecosystems</div><button class="row" role="listitem" data-sel="tier3:245" data-zoom="1" aria-current="null"><span class="sw" style="background:#ffa066"></span><span class="nm">Non-volcanic geothermal ecosystems<small>East Antarctica</small></span><span class="n">18 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#fb5a4c"></span>G2 Dormant volcanoes</div><button class="row" role="listitem" data-sel="tier3:248" data-zoom="1" aria-current="null"><span class="sw" style="background:#e54441"></span><span class="nm">Dormant volcanoes<small>Ellsworth Land</small></span><span class="n">94 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:253" data-zoom="1" aria-current="null"><span class="sw" style="background:#fb5a4c"></span><span class="nm">Dormant volcanoes<small>Marie Byrd Land</small></span><span class="n">80 km²<br>0% protected</span></button><button class="row" role="listitem" data-sel="tier3:268" data-zoom="1" aria-current="null"><span class="sw" style="background:#ff6f58"></span><span class="nm">Dormant volcanoes<small>South Victoria Land</small></span><span class="n">56 km²<br>0% protected</span></button><div class="grp"><span class="sw" style="background:#b72b4b"></span>G1 Active Volcanoes</div><button class="row" role="listitem" data-sel="tier3:258" data-zoom="1" aria-current="null"><span class="sw" style="background:#a20f40"></span><span class="nm">Active Volcanoes<small>North-west Antarctic Peninsula</small></span><span class="n">113 km²<br>2.2% protected</span></button><button class="row" role="listitem" data-sel="tier3:261" data-zoom="1" aria-current="null"><span class="sw" style="background:#b72b4b"></span><span class="nm">Active Volcanoes<small>North Victoria Land</small></span><span class="n">56 km²<br>0.4% protected</span></button><button class="row" role="listitem" data-sel="tier3:267" data-zoom="1" aria-current="null"><span class="sw" style="background:#cd4157"></span><span class="nm">Active Volcanoes<small>South Victoria Land</small></span><span class="n">376 km²<br>8.7% protected</span></button></div>
+  </div>
+ </aside>
+</main>
+</div>
+
+<section class="band" id="about">
+ <div class="about">
+  <div>
+   <h2>What you are looking at</h2>
+   <p>The inventory sorts every 100 m square of ice-free Antarctic land into ecosystems, in three nested tiers. <b>Tier 1</b> splits the continent into broad environments by climate and terrain. <b>Tier 2</b> divides each environment into habitat complexes using where plants and animals are predicted to live. <b>Tier 3</b> is each habitat complex within each Antarctic Conservation Biogeographic Region (ACBR), the level used for IUCN Red List of Ecosystems assessments. Geothermal areas, volcanoes, lakes and penguin colonies are mapped as their own units.</p>
+   <p>The magenta outlines are Antarctic Specially Protected Areas (2024 update). Each ecosystem's card shows how much of it lies inside them, counted pixel by pixel.</p>
+   <p><b>Ice-free</b> shows the ground the inventory classifies: Ice-free Antarctica (Tóth 2023), the union of two rock outcrop maps, coloured by which map found it. Where the two maps agree the ground is surest; ground in only one map is often an outcrop edge or a small exposure. <b>Terrain</b> is shading from the Reference Elevation Model of Antarctica (REMA v2); tap the map for the surface height there. <b>Place names</b> come from the SCAR Composite Gazetteer of Antarctica; more appear as you zoom in, and the search box finds them.</p>
+   <h3>How the map reads the data</h3>
+   <p>The inventory's GeoTIFFs at the Australian Antarctic Data Centre are large (6.4 GB for the three tiers) and have no overviews. This page does not copy them. It holds a small index of where each 128 × 128 tile sits inside each file, and when you zoom in it fetches just those bytes from AADC and decodes them in your browser. For the zoomed-out view it uses small overviews built once from the same files. The terrain is read the same way, tile by tile, from the REMA v2 mosaic COGs (500 m with overviews, and 100 m) kept in the <a href="https://github.com/mdsumner/rema-ovr">rema-ovr</a> repository on GitHub.</p>
+   <div class="flow" id="flow"><div><b>7.1 GB</b><span>in four GeoTIFFs at AADC (three tiers and the ice-free ground), no overviews</span></div>
+    <div><b>24,388</b><span>tiles hold ice-free land, of 622,391 (284 MB); the rest are never read</span></div>
+    <div><b>2.5 MB</b><span>of overviews served with this page</span></div></div>
+   <p class="small">Checks made when the index was built: every class's pixel count equals the files' attribute tables (7, 34 and 269 classes); 900 sampled tiles decoded through the index match GDAL bit for bit; Tier 3 areas equal the naming table's hectares.</p>
+   <h3>Notes</h3>
+   <ul class="small">
+    <li>Counts here come from the v1.0 files on AADC: 7 Tier 1 codes (E1–E5, geothermal, lakes), 33 Tier 2 habitat complexes plus 124,867 unclassified pixels, and 269 Tier 3 units.</li>
+    <li>Zoomed out, each square shows the most common class in it, so small units can vanish; a selected unit is marked with dots wherever it occurs (6.4 km cells).</li>
+    <li>Tile view (debug) shows how the map is put together. Dotted lines are the tile grid of the level being drawn, and solid outlines are the tiles in it that hold ice-free ground; the others are never read. Dashed orange outlines are the terrain tiles. Zoomed in far enough, the pixel grid appears too. A card above the list gives, for every level of the layer and of the terrain, the pixel size, the tiles and bytes in view, which level is drawn and why, and what the drawn pixel and the 100 m pixel under the cursor hold.</li>
+    <li>A tap reads the 100 m pixel under it. Zoomed out, a coloured square can sit over ice at that exact spot; the card then shows the nearest mapped ground within about the size of the square, and says how far away it is.</li>
+    <li>Bioregions (ACBRs) are groups of outcrops, not areas with boundaries; zoomed in, each name is placed on that bioregion's own ground in view.</li>
+    <li>The Tier 1 file's georeferencing is offset 49.3 m east and 25.1 m south of the Tier 2 and 3 files; its classes match Tier 3 exactly pixel for pixel, so near unit edges a tap can report neighbouring pixels in different tiers.</li>
+    <li>Protected-area overlap uses ASPA polygons (AADC, 2024) rasterised onto each tier's grid by pixel centre. Marine parts of ASPAs hold no ice-free land and do not count.</li>
+    <li>The ice-free file's codes are not documented in its record; checked against the ADD rock outcrop v7.3 polygons, 1 is ADD only (99.8% of these pixels touch an ADD polygon), 2 is Landsat only (6%) and 3 is both (99.9%). It covers 88,694 km²; the inventory classifies 98.6% of its pixels, and most of the rest is ground only the Landsat map found.</li>
+    <li>Place names: one name per feature from the SCAR Composite Gazetteer (20,156 features), taking the Australian, UK, US or New Zealand entry where there is one, otherwise another nation's. Zoomed out, the map shows the names SCAR continental maps carry (ranked by the antanym R package); large features and stations follow, then glaciers, islands and bays, then the rest. Stations include closed and historic ones.</li>
+    <li>REMA heights are above the WGS84 ellipsoid, not sea level; in Antarctica the two differ by tens of metres. The shading is exaggerated more at small scales, where the ice sheet is smooth.</li>
+   </ul>
+  </div>
+  <div>
+   <h2>Use the data</h2>
+   <p>The index is a standard kerchunk reference file, so the same tiles open in Python, GDAL and anything that reads Zarr. Nothing is downloaded beyond the tiles you ask for.</p>
+   <div class="codehead"><b>Python (xarray)</b><button data-copy="py">Copy</button></div>
+<pre id="py"><code>import xarray as xr
+import imagecodecs.numcodecs; imagecodecs.numcodecs.register_codecs()
+ds = xr.open_dataset("reference://", engine="zarr", chunks={}, mask_and_scale=False,
+    backend_kwargs={"consolidated": False, "storage_options": {
+        "fo": "REFS_URL", "remote_protocol": "https",
+        "asynchronous": True, "remote_options": {"asynchronous": True}}})
+ds.tier3.sel(x_tier3=2307291, y_tier3=482018, method="nearest")  # Vestfold Hills</code></pre>
+   <div class="codehead"><b>GDAL (the original GeoTIFFs, by range request)</b><button data-copy="gd">Copy</button></div>
+<pre id="gd"><code>export CPL_VSIL_CURL_USE_HEAD=NO   # AADC's presigned redirect refuses HEAD
+gdalinfo "/vsicurl/https://data.aad.gov.au/eds/api/dataset/cb8c6d56-8a78-4032-a455-cb58cb4bb6de/object/download?prefix=AADC_4568_2024/TIER%203%20Bioregional%20ecosystem%20types/Tier3_BETs_int.tif"
+# Tier 2 also opens through the index (GDAL's Zarr driver lacks the LZW and packed-bit codecs of the other layers):
+gdalinfo 'ZARR:"/vsikerchunk_json_ref/{REFS_URL}":/tier2'</code></pre>
+   <h3>Files</h3>
+   <table class="stack">
+    <tbody><tr><td><a href="data/aei.kerchunk.json">aei.kerchunk.json</a></td><td>Byte references for the three tiers and the ice-free ground (Zarr v2), with pixel-centre coordinates</td></tr>
+    <tr><td><a href="data/aei_refs.parquet">aei_refs.parquet</a></td><td>The same references as a flat table, one row per tile</td></tr>
+    <tr><td><a href="data/classes.json">classes.json</a></td><td>Names, hierarchy, descriptions, colours, areas, extents and ASPA overlap of every class</td></tr>
+    <tr><td><a href="data/context.json">context.json</a></td><td>Coastline, ACBR labels and ASPA outlines used on the map</td></tr>
+    <tr><td><code>data/ovr/</code></td><td>Overview levels (most common class in 4, 16 and 64 pixel squares), Zarr v2</td></tr>
+    <tr><td><a href="data/places.json">places.json</a></td><td>Place names from the SCAR Composite Gazetteer, ranked for display, with gazetteer ids</td></tr>
+    <tr><td><a href="data/rema.json">rema.json</a></td><td>Byte ranges of the REMA v2 tiles (rema-ovr COGs on GitHub) used for the terrain</td></tr>
+   </tbody></table>
+   <h3>Cite and credit</h3>
+   <p class="small">Tóth, A.B., Terauds, A., Chown, S.L., Hughes, K.A., Convey, P., Hodgson, D.A., Cowan, D.A., Gibson, J., Leihy, R.I., Murray, N.J., Robinson, S.A., Shaw, J.D., Stark, J.S., Stevens, M.I., van den Hoff, J., Wasley, J. and Keith, D.A. (2025) The Antarctic Ecosystem Inventory: a classification, descriptions and maps of Antarctica's ice-free terrestrial ecosystems, Ver. 1. Australian Antarctic Data Centre, <a href="https://doi.org/10.26179/rwz3-6059">doi:10.26179/rwz3-6059</a>. Licence CC BY 4.0. <a href="https://data.aad.gov.au/metadata/AAS_4568_The_Antarctic_Ecosystem_Inventory">Dataset record</a>.</p>
+   <p class="small">Tóth, A. (2023) Ice-free Antarctica: a union of rock outcrop layers, Ver. 1. Australian Antarctic Data Centre, <a href="https://doi.org/10.26179/7mnh-j215">doi:10.26179/7mnh-j215</a>, combining Gerrish, L. et al. (2020) Medium resolution vector polygons of Antarctic rock outcrop v7.3 (SCAR Antarctic Digital Database) and Burton-Johnson, A. et al. (2016) <i>The Cryosphere</i> 10:1665–1677. Howat, I. et al. (2022) The Reference Elevation Model of Antarctica – Mosaics, Version 2, Harvard Dataverse, <a href="https://doi.org/10.7910/DVN/EBW8UC">doi:10.7910/DVN/EBW8UC</a>, gaps filled from Copernicus GLO-30.</p>
+   <p class="small">Place names: SCAR Composite Gazetteer of Antarctica, Scientific Committee on Antarctic Research, via <a href="https://placenames.aq/">placenames.aq</a> and the antanym R package (Raymond and Sumner).</p>
+   <p class="small">Also used: Antarctic Conservation Biogeographic Regions v2 (Terauds and Lee 2016, AADC); Antarctic Specially Protected Areas 2024 update (AADC); coastline from the SCAR Antarctic Digital Database as packaged in the SOmap R package. This page is an independent viewer; the classification and its descriptions are the authors'.</p>
+  </div>
+ </div>
+</section>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (n, d=0) => Number(n).toLocaleString('en', {maximumFractionDigits:d, minimumFractionDigits:d});
+const km2 = px => px / 100;                       // 1 pixel = 1 ha = 0.01 km2
+const pct = (a, b) => b ? 100 * a / b : 0;
+const pctTxt = p => p === 0 ? '0%' : p < 0.1 ? '<0.1%' : fmt(p, p < 10 ? 1 : 0) + '%';
+const PROFILES = 'https://data.aad.gov.au/eds/api/dataset/cb8c6d56-8a78-4032-a455-cb58cb4bb6de/object/download?prefix=AADC_4568_2024/Toth_etal2024_AntarcticEcosystemInventory_DescriptiveProfilesIcefreeEcosystems_v1-1.pdf';
+const TIERS = ['tier1', 'tier2', 'tier3'], LAYERS = [...TIERS, 'icefree'];
+const TNAME = {tier1:'Tier 1 environment', tier2:'Tier 2 habitat complex', tier3:'Tier 3 regional ecosystem', icefree:'Ice-free ground'};
+const HASHT = {tier1:'1', tier2:'2', tier3:'3', icefree:'ice'};
+const ICESUB = {both:'In both rock outcrop maps', ADD:'SCAR ADD v7.3 (Gerrish et al. 2020)', Landsat:'Landsat 8 (Burton-Johnson et al. 2016)'};
+const ICEFREE_DOI = 'https://doi.org/10.26179/7mnh-j215';
+
+const cv = $('#map'), cx2 = cv.getContext('2d');
+let C = null, CTX = null, REFS = null, refsReady = null;
+let DPR = Math.min(window.devicePixelRatio || 1, 2);
+const S = {tier:'tier1', sel:null, aspa:true, acbr:true, places:true, terrain:true, tiles:false, pin:null, q:'', sort:'tree'};
+const V = {cx:-23500, cy:-84000, res:6000};
+const byV = {}, byId = {};
+let total = 0, aspaPx = 0, iceTotal = 0;
+const net = {aadcBytes:0, aadcReq:0, siteBytes:0, remaBytes:0, err:null};
+
+// ---------------------------------------------------------------- projection (EPSG:3031)
+const A = 6378137, E = 0.0818191908426215, PHC = 71 * Math.PI / 180;
+const tcN = Math.tan(Math.PI/4 - PHC/2) / Math.pow((1 - E*Math.sin(PHC)) / (1 + E*Math.sin(PHC)), E/2);
+const mc = Math.cos(PHC) / Math.sqrt(1 - E*E*Math.sin(PHC)**2);
+function inv(x, y){
+  const rho = Math.hypot(x, y), t = rho * tcN / (A * mc), chi = Math.PI/2 - 2*Math.atan(t);
+  const e2 = E*E, e4 = e2*e2, e6 = e4*e2, e8 = e4*e4;
+  const phi = chi + (e2/2 + 5*e4/24 + e6/12 + 13*e8/360) * Math.sin(2*chi)
+    + (7*e4/48 + 29*e6/240 + 811*e8/11520) * Math.sin(4*chi)
+    + (7*e6/120 + 81*e8/1120) * Math.sin(6*chi) + (4279*e8/161280) * Math.sin(8*chi);
+  return [Math.atan2(x, y) * 180/Math.PI, -phi * 180/Math.PI];
+}
+const llTxt = (lon, lat) => fmt(Math.abs(lat), 2) + '\u00b0S ' + fmt(Math.abs(lon), 2) + '\u00b0' + (lon < 0 ? 'W' : 'E');
+
+// ---------------------------------------------------------------- colours
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+let colCache = {};
+const cssv = n => colCache[n] ||= (probe.style.color = `var(${n})`, getComputedStyle(probe).color);
+const rgbCache = {};
+function rgbOf(c){ if (rgbCache[c]) return rgbCache[c]; const d = document.createElement('canvas').getContext('2d', {willReadFrequently:true}); d.fillStyle = c; d.fillRect(0,0,1,1); return rgbCache[c] = Array.from(d.getImageData(0,0,1,1).data.slice(0,3)); }
+let LUT = null, lutVer = 0;
+function buildLut(){
+  const t = C.tiers[S.tier], max = Math.max(...t.classes.map(c => c.v));
+  const lut = new Uint32Array(max + 1), bg = rgbOf(cssv('--dimmix'));
+  for (const c of t.classes){
+    let [r, g, b] = rgbOf(c.color);
+    if (S.sel && S.sel.tier === S.tier && S.sel.c !== c){ const k = .72; r = r*(1-k)+bg[0]*k; g = g*(1-k)+bg[1]*k; b = b*(1-k)+bg[2]*k; }
+    lut[c.v] = (255 << 24 | (b|0) << 16 | (g|0) << 8 | (r|0)) >>> 0;
+  }
+  LUT = lut; lutVer++; rendered.clear();
+}
+
+// ---------------------------------------------------------------- byte fetching
+const presigned = new Map();
+async function resolveUrl(url){
+  const p = presigned.get(url);
+  if (p && Date.now() - p.t < 6*3600e3) return p.promise;
+  const promise = fetch(url, {headers:{Range:'bytes=0-0'}}).then(async r => { await r.arrayBuffer(); net.aadcReq++; return r.url || url; });
+  presigned.set(url, {t:Date.now(), promise});
+  promise.catch(() => presigned.delete(url));
+  return promise;
+}
+async function rangeGet(url, off, len){
+  let u = await resolveUrl(url);
+  let r = await fetch(u, {headers:{Range:`bytes=${off}-${off + len - 1}`}});
+  if ((r.status === 403 || r.status === 400) && u !== url){ presigned.delete(url); u = await resolveUrl(url); r = await fetch(u, {headers:{Range:`bytes=${off}-${off + len - 1}`}}); }
+  if (r.status !== 206 && r.status !== 200) throw new Error('HTTP ' + r.status);
+  let b = await r.arrayBuffer();
+  if (r.status === 200 && b.byteLength > len) b = b.slice(off, off + len);
+  net.aadcBytes += b.byteLength; net.aadcReq++;
+  return b;
+}
+async function inflate(buf){
+  const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return await new Response(s).arrayBuffer();
+}
+function lzw(src, outLen){       // TIFF LZW: MSB-first codes, 9-12 bits, early change
+  const out = new Uint8Array(outLen), pre = new Int32Array(4096), suf = new Uint8Array(4096), len = new Uint16Array(4096), fst = new Uint8Array(4096);
+  for (let i = 0; i < 256; i++){ pre[i] = -1; suf[i] = i; len[i] = 1; fst[i] = i; }
+  let next = 258, width = 9, bit = 0, op = 0, prev = -1; const nb = src.length * 8;
+  const read = () => { if (bit + width > nb) return 257; const by = bit >> 3, o = bit & 7;
+    const v = ((src[by] << 16) | ((src[by+1] || 0) << 8) | (src[by+2] || 0)) >>> (24 - o - width) & ((1 << width) - 1); bit += width; return v; };
+  for (;;){
+    let code = read();
+    if (code === 257) break;
+    if (code === 256){ next = 258; width = 9; code = read(); if (code === 257) break; if (op < outLen) out[op++] = code; prev = code; continue; }
+    let n, c;
+    if (code < next){ n = len[code]; c = code; }
+    else { n = len[prev] + 1; c = prev; if (op + n - 1 < outLen) out[op + n - 1] = fst[prev]; }
+    for (let k = op + (code < next ? n : n - 1) - 1; k >= op; k--){ if (k < outLen) out[k] = suf[c]; c = pre[c]; }
+    if (prev >= 0 && next < 4096){ pre[next] = prev; suf[next] = fst[code < next ? code : prev]; len[next] = len[prev] + 1; fst[next] = fst[prev]; next++; }
+    op += n; prev = code;
+    if (next >= (1 << width) - 1 && width < 12) width++;
+  }
+  return out;
+}
+function typed(dtype, buf){ return dtype === '<i2' ? new Int16Array(buf) : dtype === '<u2' ? new Uint16Array(buf) : new Uint8Array(buf); }
+function decodeNative(t, buf){
+  const comp = t.compressor;
+  if (!comp) return typed(t.dtype, buf);
+  if (comp.id === 'imagecodecs_packints'){                 // MSB first, rows of 128 fill whole bytes
+    const bits = comp.bitspersample, m = (1 << bits) - 1, b = new Uint8Array(buf), o = new Uint8Array(b.length * 8 / bits);
+    for (let i = 0, j = 0; i < b.length; i++){ const x = b[i]; for (let sh = 8 - bits; sh >= 0; sh -= bits) o[j++] = (x >> sh) & m; }
+    return o;
+  }
+  if (comp.id === 'imagecodecs_lzw'){ const bytes = t.dtype === '<u1' || t.dtype === '|u1' ? 1 : 2; return typed(t.dtype, lzw(new Uint8Array(buf), 128*128*bytes).buffer); }
+  throw new Error('codec ' + comp.id);
+}
+
+// chunk cache and a small request queue (native tiles coalesced into contiguous ranges)
+const chunks = new Map(), rendered = new Map(), queue = [];
+let inflight = 0, onScreen = new Set(); const MAXQ = 6, MAXCACHE = 2500;
+function want(tier, lev, cy, cx){
+  const key = `${lev.name}/${cy}.${cx}`;
+  let e = chunks.get(key);
+  if (e){ chunks.delete(key); chunks.set(key, e); return e; }
+  e = {state:'pending', key, tier, lev, cy, cx, data:null, waiters:[]};
+  chunks.set(key, e); queue.push(e); pump();
+  if (chunks.size > MAXCACHE){ for (const [k, v] of chunks){ if (v.state !== 'pending'){ chunks.delete(k); rendered.delete(k); } if (chunks.size <= MAXCACHE * .8) break; } }
+  return e;
+}
+const settle = (e, st, data) => { e.state = st; e.data = data; for (const w of e.waiters) w(e); e.waiters = []; requestDraw(); };
+function pump(){
+  while (inflight < MAXQ && queue.length){
+    const e = queue.shift();
+    if (!e.pinned && !onScreen.has(e.key)){ chunks.delete(e.key); continue; }
+    if (e.lev.factor > 1){
+      inflight++;
+      fetch(`data/ovr/${e.lev.name}/${e.cy}.${e.cx}`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(b => { net.siteBytes += b.byteLength; return inflate(b); })
+        .then(b => settle(e, 'ok', typed(C.tiers[e.tier].dtype, b)))
+        .catch(err => settle(e, 'err', null)).finally(() => { inflight--; pump(); });
+      continue;
+    }
+    // native: take every queued native tile of the same file and merge contiguous byte runs
+    const t = C.tiers[e.tier], group = [e];
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].lev.factor === 1 && queue[i].tier === e.tier){
+      const q = queue[i]; queue.splice(i, 1);
+      if (q.pinned || onScreen.has(q.key)) group.push(q); else chunks.delete(q.key);
+    }
+    for (const g of group){ const r = REFS.get(`${g.tier}/${g.cy}.${g.cx}`); g.off = r[0]; g.size = r[1]; }
+    group.sort((a, b) => a.off - b.off);
+    const runs = []; let cur = null;
+    for (const g of group){
+      if (cur && g.off === cur.end && cur.end - cur.off + g.size <= 1 << 20 && cur.items.length < 64){ cur.items.push(g); cur.end += g.size; }
+      else { cur = {off:g.off, end:g.off + g.size, items:[g]}; runs.push(cur); }
+    }
+    for (const run of runs){
+      inflight++;
+      rangeGet(t.url, run.off, run.end - run.off).then(buf => {
+        for (const g of run.items){ try { settle(g, 'ok', decodeNative(t, buf.slice(g.off - run.off, g.off - run.off + g.size))); } catch (err){ settle(g, 'err', null); } }
+        if (net.err){ net.err = null; banner(''); }
+      }).catch(err => { net.err = err; banner('Could not read tiles from data.aad.gov.au (' + esc(err.message) + '). Overviews still work; try again shortly.'); for (const g of run.items) settle(g, 'err', null); })
+        .finally(() => { inflight--; pump(); });
+    }
+  }
+}
+function wantAsync(tier, lev, cy, cx){
+  const key = `${lev.name}/${cy}.${cx}`; if (!chunks.has(key)) onScreen.add(key);
+  const e = want(tier, lev, cy, cx); e.pinned = true;
+  return e.state === 'pending' ? new Promise(res => e.waiters.push(res)) : Promise.resolve(e);
+}
+
+// ---------------------------------------------------------------- levels
+function levelsOf(tier){
+  const t = C.tiers[tier];
+  if (!t._levels){
+    t._levels = [{name:tier, factor:1, shape:t.shape, gt:t.geotransform, cs:128, keys:null}]
+      .concat(t.levels.map(l => ({name:l.name, factor:l.factor, shape:l.shape, gt:l.geotransform, cs:256, keys:new Set(l.keys),
+                                  sz:new Map(l.keys.map((k, i) => [k, l.sizes ? l.sizes[i] : 0])), bytes:l.bytes})));
+  }
+  return t._levels;
+}
+const hasChunk = (tier, lev, cy, cx) => lev.factor === 1 ? !!(REFS && REFS.has(`${tier}/${cy}.${cx}`)) : lev.keys.has(`${cy}.${cx}`);
+function visibleChunks(tier, lev, W, H){
+  const px = lev.gt[1], half = lev.cs * px, k = DPR / V.res;
+  const x0 = V.cx - W/2/k, x1 = V.cx + W/2/k, y0 = V.cy - H/2/k, y1 = V.cy + H/2/k;
+  const nx = Math.ceil(lev.shape[1] / lev.cs), ny = Math.ceil(lev.shape[0] / lev.cs);
+  const c0 = Math.max(0, Math.floor((x0 - lev.gt[0]) / half)), c1 = Math.min(nx - 1, Math.floor((x1 - lev.gt[0]) / half));
+  const r0 = Math.max(0, Math.floor((lev.gt[3] - y1) / half)), r1 = Math.min(ny - 1, Math.floor((lev.gt[3] - y0) / half));
+  const out = [];
+  for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) if (hasChunk(tier, lev, cy, cx)) out.push([cy, cx]);
+  return out;
+}
+function chooseLevel(tier, W, H){
+  const L = levelsOf(tier), rd = V.res / DPR;             // metres per device pixel
+  let pick = L[3];
+  if (rd <= 1760) pick = L[2];
+  if (rd <= 440) pick = L[1];
+  if (rd <= 110 && REFS){
+    const vis = visibleChunks(tier, L[0], W, H);
+    let bytes = 0; for (const [cy, cx] of vis){ const e = chunks.get(`${tier}/${cy}.${cx}`); if (!e || e.state !== 'ok') bytes += REFS.get(`${tier}/${cy}.${cx}`)[1]; }
+    if (bytes <= 6e6 && vis.length <= 600) return {lev:L[0], n:vis.length};
+    return {lev:L[1], capped:true};
+  }
+  return {lev:pick};
+}
+
+// ---------------------------------------------------------------- terrain (REMA v2 via mdsumner/rema-ovr)
+// Hillshade under the ecosystems, read by byte range from the rema-ovr COGs on GitHub:
+// 500 m with internal overviews to 16 km, then 100 m. data/rema.json holds each level's tile ranges.
+let REMA = null, tOnScreen = new Set(), tinflight = 0, tVer = 0;
+const tcache = new Map(), tqueue = [];
+function tVisible(lev, W, H){
+  const k = DPR / V.res, sx = lev.tile[1] * lev.res, sy = lev.tile[0] * lev.res;
+  const x0 = V.cx - W/2/k, x1 = V.cx + W/2/k, y0 = V.cy - H/2/k, y1 = V.cy + H/2/k;
+  const c0 = Math.max(0, Math.floor((x0 - lev.gt[0]) / sx)), c1 = Math.min(lev.ntx - 1, Math.floor((x1 - lev.gt[0]) / sx));
+  const r0 = Math.max(0, Math.floor((lev.gt[3] - y1) / sy)), r1 = Math.min(lev.nty - 1, Math.floor((lev.gt[3] - y0) / sy));
+  const out = [];
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++){ const i = r * lev.ntx + c; if (lev.tiles.has(i)) out.push(i); }
+  return out;
+}
+function tLevel(W, H){
+  const L = REMA.levels, lim = Math.max(100, V.res * 1.5);   // terrain pixels up to 1.5 CSS px
+  let i = 0;
+  for (let j = L.length - 1; j >= 0; j--) if (L[j].res <= lim){ i = j; break; }
+  for (; i < L.length - 1; i++){                              // step coarser past 3 MB of new reads
+    let bytes = 0;
+    for (const t of tVisible(L[i], W, H)){ const e = tcache.get(L[i].name + '/' + t); if (!e || e.state !== 'ok') bytes += L[i].tiles.get(t)[1]; }
+    if (bytes <= 3e6) break;
+  }
+  return L[i];
+}
+function tWant(lev, i){
+  const key = lev.name + '/' + i;
+  let e = tcache.get(key);
+  if (e){ tcache.delete(key); tcache.set(key, e); return e; }
+  e = {state:'pending', key, lev, i, waiters:[]};
+  tcache.set(key, e); tqueue.push(e); tPump();
+  if (tcache.size > 90) for (const [kk, v] of tcache){ if (v.state !== 'pending') tcache.delete(kk); if (tcache.size <= 70) break; }
+  return e;
+}
+function tPump(){
+  while (tinflight < 3 && tqueue.length){
+    const e = tqueue.shift();
+    if (!e.pinned && !tOnScreen.has(e.key)){ tcache.delete(e.key); continue; }
+    const [off, size] = e.lev.tiles.get(e.i);
+    tinflight++;
+    fetch(e.lev.url, {headers:{Range:`bytes=${off}-${off + size - 1}`}})
+      .then(r => { if (r.status !== 206){ r.body && r.body.cancel(); throw new Error('HTTP ' + r.status); } return r.arrayBuffer(); })
+      .then(b => { net.remaBytes += b.byteLength; tDecode(e, new Uint8Array(b)); e.state = 'ok'; })
+      .catch(() => { e.state = 'err'; })
+      .finally(() => { tinflight--; for (const w of e.waiters) w(e); e.waiters = []; requestDraw(); tPump(); });
+  }
+}
+function tDecode(e, src){
+  const lev = e.lev, [th, tw] = lev.tile, f32 = lev.dtype === '<f4';
+  const raw = lzw(src, th * tw * (f32 ? 4 : 2));
+  let z;
+  if (f32 && lev.predictor === 3){        // floating-point predictor: undo byte differencing, regather byte planes
+    const out = new Uint8Array(th * tw * 4), rb = tw * 4;
+    for (let r = 0; r < th; r++){
+      const o = r * rb;
+      for (let j = 1; j < rb; j++) raw[o + j] = (raw[o + j] + raw[o + j - 1]) & 255;
+      for (let x = 0; x < tw; x++){ const d = o + x * 4; out[d] = raw[o + 3*tw + x]; out[d + 1] = raw[o + 2*tw + x]; out[d + 2] = raw[o + tw + x]; out[d + 3] = raw[o + x]; }
+    }
+    z = new Float32Array(out.buffer);
+  } else z = f32 ? new Float32Array(raw.buffer) : new Int16Array(raw.buffer);
+  const ty = Math.floor(e.i / lev.ntx), tx = e.i % lev.ntx;
+  e.sh = hillshade(z, tw, Math.min(tw, lev.shape[1] - tx * tw), Math.min(th, lev.shape[0] - ty * th), lev.res, lev.nodata);
+  if (lev.res < 200) e.z = z;                 // 100 m heights kept for the point readout
+  e.cv = null;
+}
+function hillshade(z, tw, vw, vh, px, nod){
+  // shade relative to flat ground, -127..127 (-128 = no data); light from grid north-west, 45 degrees up
+  const out = new Int8Array(tw * tw).fill(-128), ex = Math.min(16, Math.max(2, 1.5 * Math.sqrt(px / 50)));   // more relief at coarse levels, where the ice sheet is smooth
+  const lx = -0.5, ly = 0.5, lz = Math.SQRT1_2, bad = v => v === nod || v !== v || v < -1000;
+  for (let r = 0; r < vh; r++) for (let c = 0; c < vw; c++){
+    const i = r * tw + c, v = z[i];
+    if (bad(v)) continue;
+    const okl = c > 0 && !bad(z[i - 1]), okr = c < vw - 1 && !bad(z[i + 1]);
+    const oku = r > 0 && !bad(z[i - tw]), okd = r < vh - 1 && !bad(z[i + tw]);
+    const nxs = (okl ? 1 : 0) + (okr ? 1 : 0), nys = (oku ? 1 : 0) + (okd ? 1 : 0);
+    const dzdx = nxs ? ((okr ? z[i + 1] : v) - (okl ? z[i - 1] : v)) / (nxs * px) : 0;
+    const dzdy = nys ? ((oku ? z[i - tw] : v) - (okd ? z[i + tw] : v)) / (nys * px) : 0;
+    const nx = -dzdx * ex, ny = -dzdy * ex, s = (nx * lx + ny * ly + lz) / Math.sqrt(nx * nx + ny * ny + 1);
+    out[i] = Math.max(-127, Math.min(127, Math.round((s - lz) * 180)));
+  }
+  return out;
+}
+function terrainCanvas(e){
+  if (e.cv && e.cvVer === tVer) return e.cv;
+  const tw = e.lev.tile[1], c = e.cv || document.createElement('canvas'); c.width = c.height = tw;
+  const g = c.getContext('2d'), img = g.createImageData(tw, tw), u = img.data, sh = e.sh;
+  const dk = rgbOf(cssv('--shade')), lt = rgbOf(cssv('--light')), dark = rgbOf(cssv('--ice')).reduce((a, b) => a + b) < 384;
+  const sa = dark ? 2.6 : 2.0, ha = dark ? 2.4 : 1.0;
+  for (let i = 0; i < sh.length; i++){
+    const v = sh[i], o = i * 4;
+    if (v === -128) continue;
+    const col = v < 0 ? dk : lt;
+    u[o] = col[0]; u[o + 1] = col[1]; u[o + 2] = col[2]; u[o + 3] = v < 0 ? Math.min(190, -v * sa) : Math.min(120, v * ha);
+  }
+  g.putImageData(img, 0, 0);
+  e.cv = c; e.cvVer = tVer;
+  return c;
+}
+function tRect(lev, i, k, tx, ty){
+  const r = Math.floor(i / lev.ntx), c = i % lev.ntx, sz = lev.tile[1] * lev.res;
+  const x0 = (lev.gt[0] + c * sz) * k + tx, y0 = -(lev.gt[3] - r * sz) * k + ty;
+  return [Math.round(x0), Math.round(y0), Math.round(x0 + sz * k) - Math.round(x0), Math.round(y0 + sz * k) - Math.round(y0)];
+}
+function drawTerrain(g, W, H, k, tx, ty){
+  const L = REMA.levels, lev = tLevel(W, H), li = L.indexOf(lev), vis = tVisible(lev, W, H);
+  tOnScreen = new Set(vis.map(i => lev.name + '/' + i));
+  g.imageSmoothingEnabled = true;
+  let loading = 0;
+  for (const i of vis){
+    const e = tWant(lev, i), rc = tRect(lev, i, k, tx, ty);
+    if (e.state === 'ok'){ g.drawImage(terrainCanvas(e), ...rc); continue; }
+    if (e.state === 'pending') loading++;
+    g.save(); g.beginPath(); g.rect(...rc); g.clip();          // a coarser level stands in while it loads
+    for (let j = li + 1; j < L.length; j++){
+      const got = tVisible(L[j], W, H).map(t => tcache.get(L[j].name + '/' + t)).filter(u => u && u.state === 'ok');
+      if (!got.length) continue;
+      for (const u of got) g.drawImage(terrainCanvas(u), ...tRect(L[j], u.i, k, tx, ty));
+      break;
+    }
+    g.restore();
+  }
+  g.imageSmoothingEnabled = false;
+  return {lev, loading};
+}
+async function heightAt(x, y){
+  if (!REMA) return null;
+  const lev = REMA.levels[0], col = Math.floor((x - lev.gt[0]) / lev.res), row = Math.floor((lev.gt[3] - y) / lev.res);
+  if (lev.res > 200 || col < 0 || row < 0 || col >= lev.shape[1] || row >= lev.shape[0]) return null;
+  const [th, tw] = lev.tile, i = Math.floor(row / th) * lev.ntx + Math.floor(col / tw);
+  if (!lev.tiles.has(i)) return null;
+  tOnScreen.add(lev.name + '/' + i);
+  const e = tWant(lev, i); e.pinned = true;
+  if (e.state === 'pending') await new Promise(res => e.waiters.push(res));
+  if (e.state !== 'ok' || !e.z) return null;
+  const v = e.z[(row % th) * tw + (col % tw)];
+  return v === lev.nodata || v < -1000 ? null : v;
+}
+
+// ---------------------------------------------------------------- place names (SCAR Composite Gazetteer)
+// data/places.json: one name per feature, ordered by priority; class c sets the zoom it appears at.
+let PL = null;
+const WATER = new Set(['Sea', 'Bay', 'Sound', 'Strait', 'Inlet', 'Gulf', 'Bight', 'Fjord', 'Harbour', 'Channel', 'Passage', 'Cove', 'Anchorage', 'Water body', 'Lagoon', 'Shoal', 'Bank', 'Deep', 'Undersea ridge', 'Arm', 'Watercourse', 'Reef', 'Subglacial lake']);
+const ICEF = new Set(['Ice shelf', 'Glacier', 'Ice stream', 'Ice rise', 'Dome', 'Ice field', 'Piedmont', 'Tongue', 'Icefall', 'Neve', 'Snowfield', 'Ice front', 'Ice sheet', 'Ice rumple', 'Ice fringe', 'Drift tail', 'Crevasse', 'Crevasse field']);
+const AREA = new Set([...WATER, ...ICEF, 'Land', 'Coast', 'Plateau', 'Range', 'Peninsula', 'Archipelago', 'Continent', 'Territory', 'Island', 'Massif', 'Valley', 'Heights', 'Plain', 'Basin', 'Subglacial basin', 'Subglacial mountains', 'Subglacial trench', 'Escarpment', 'Moraine', 'Beach', 'Cirque', 'Slope', 'Terrace']);
+const PLACE_RES = [Infinity, 2500, 400, 100];   // metres per pixel at which each class starts to show
+const fold = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function loadPlaces(j){
+  const q = j.q;
+  PL = {n:j.name.length, name:j.name, key:j.name.map(fold), types:j.types, c:j.c, t:j.t, g:j.g,
+        x:Float64Array.from(j.x, v => v * q), y:Float64Array.from(j.y, v => v * q),
+        style:j.types.map(t => t === 'Station' ? 3 : WATER.has(t) ? 1 : ICEF.has(t) ? 2 : 0), area:j.types.map(t => AREA.has(t))};
+}
+const overlaps = (b, boxes) => boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+function drawPlaces(g, W, H, k, tx, ty, boxes){
+  const per = V.res > 3000 ? 26000 : V.res > 800 ? 15000 : V.res > 120 ? 11000 : 8500;   // CSS px^2 per label
+  const cap = Math.max(12, Math.min(110, Math.round(W * H / (DPR * DPR) / per))), pad = 3 * DPR;
+  const skip = S.acbr ? new Set(CTX.acbrs.map(a => a.name.toLowerCase())) : null;
+  const halo = cssv('--ice'), col = [cssv('--ink'), cssv('--water'), cssv('--icetext'), cssv('--ink')];
+  g.lineJoin = 'round'; g.lineWidth = 3 * DPR; g.strokeStyle = halo;
+  let placed = 0;
+  for (let i = 0; i < PL.n && placed < cap; i++){
+    const cl = PL.c[i];
+    if (V.res > PLACE_RES[cl]) continue;
+    const sx = PL.x[i] * k + tx, sy = -PL.y[i] * k + ty;
+    if (sx < 0 || sy < 0 || sx > W || sy > H) continue;
+    const nm = PL.name[i], st = PL.style[PL.t[i]], area = PL.area[PL.t[i]];
+    if (skip && skip.has(nm.toLowerCase())) continue;
+    const fs = (cl === 0 ? 13.5 : cl === 1 ? 12.5 : 12) * DPR;
+    g.font = `${st === 1 || st === 2 ? 'italic ' : ''}${cl <= 1 || st === 3 ? 600 : 400} ${fs}px "Source Sans 3",sans-serif`;
+    const w = g.measureText(nm).width, off = 6 * DPR;
+    const bx = area ? [sx - w/2 - pad, sy - fs*0.85 - pad, sx + w/2 + pad, sy + fs*0.3 + pad] : [sx - 4*DPR - pad, sy - fs*0.6 - pad, sx + off + w + pad, sy + fs*0.5 + pad];
+    if (bx[0] < 0 || bx[1] < 0 || bx[2] > W || bx[3] > H || overlaps(bx, boxes)) continue;
+    boxes.push(bx); placed++;
+    g.fillStyle = col[st];
+    if (!area){
+      g.beginPath();
+      if (st === 3) g.rect(sx - 3.5*DPR, sy - 3.5*DPR, 7*DPR, 7*DPR); else g.arc(sx, sy, 2.4*DPR, 0, 7);
+      g.lineWidth = 1.5 * DPR; g.stroke(); g.fill(); g.lineWidth = 3 * DPR;
+    }
+    g.textAlign = area ? 'center' : 'left'; g.textBaseline = area ? 'alphabetic' : 'middle';
+    g.strokeText(nm, area ? sx : sx + off, sy); g.fillText(nm, area ? sx : sx + off, sy);
+  }
+  g.textBaseline = 'alphabetic';
+}
+function nearestPlace(x, y, maxd){
+  if (!PL) return null;
+  let best = -1, bd = maxd * maxd;
+  for (let i = 0; i < PL.n; i++){ const dx = PL.x[i] - x, dy = PL.y[i] - y, d = dx*dx + dy*dy; if (d < bd){ bd = d; best = i; } }
+  return best < 0 ? null : {i:best, d:Math.sqrt(bd)};
+}
+function findPlaces(q, n){
+  if (!PL || q.length < 3) return [];
+  const f = fold(q), starts = [], within = [];
+  for (let i = 0; i < PL.n && starts.length < n; i++){ const kk = PL.key[i]; if (kk.startsWith(f)) starts.push(i); else if (within.length < n && kk.includes(f)) within.push(i); }
+  return starts.concat(within).slice(0, n);
+}
+function goPlace(i){
+  const t = PL.types[PL.t[i]], area = PL.area[PL.t[i]], x = PL.x[i], y = PL.y[i];
+  V.cx = x; V.cy = y; V.res = area ? [3000, 900, 150, 60][PL.c[i]] : t === 'Station' ? 30 : 40;
+  requestDraw(); saveHash(); identify(x, y);
+  if (matchMedia('(max-width:900px)').matches) $('.mapwrap').scrollIntoView({block:'start', behavior:'smooth'});
+}
+const placeLink = i => `https://placenames.aq/place-names/${PL.g[i]}`;
+
+// ---------------------------------------------------------------- bioregion label anchors
+// The ACBRs are outcrop polygons, not areas with boundaries; to keep a bioregion's name on screen at any zoom,
+// its label sits on its own ground: the 6.4 km cells where its Tier 3 ecosystems occur.
+let ACBRCELLS = new Map();
+function buildAcbrCells(){
+  const t = C.tiers.tier3, gw = t.cells.W, gt = t.geotransform, cs = 6400, by = new Map();
+  for (const c of t.classes){
+    if (!c.acbr || c.acbr.includes('_')) continue;           // a unit merged across two bioregions
+    const key = fold(c.acbr); let set = by.get(key); if (!set) by.set(key, set = new Set());
+    let idx = 0; for (const d of c.cells){ idx += d; set.add(idx); }
+  }
+  for (const [key, set] of by){
+    const a = [...set], x = new Float64Array(a.length), y = new Float64Array(a.length);
+    a.forEach((idx, j) => { const cy = Math.floor(idx / gw), cx = idx - cy * gw; x[j] = gt[0] + (cx + .5) * cs; y[j] = gt[3] - (cy + .5) * cs; });
+    ACBRCELLS.set(key, {x, y});
+  }
+}
+function acbrCandidates(a, k, tx, ty, W, H, n){
+  // the region's centroid while zoomed out, else its on-screen cells nearest their own middle
+  const sx = a.label[0]*k + tx, sy = -a.label[1]*k + ty;
+  if (V.res > 600 && sx > 0 && sy > 0 && sx < W && sy < H) return [[sx, sy]];
+  const cc = ACBRCELLS.get(fold(a.name)); if (!cc) return [];
+  const px = [], py = [];
+  for (let j = 0; j < cc.x.length; j++){ const u = cc.x[j]*k + tx, v = -cc.y[j]*k + ty; if (u >= 0 && v >= 0 && u <= W && v <= H){ px.push(u); py.push(v); } }
+  if (!px.length) return [];
+  const mx = px.reduce((s, v) => s + v, 0) / px.length, my = py.reduce((s, v) => s + v, 0) / py.length;
+  const order = px.map((u, j) => [(u - mx) ** 2 + (py[j] - my) ** 2, j]).sort((p, q) => p[0] - q[0]).slice(0, n);
+  return order.map(([, j]) => [px[j], py[j]]);
+}
+
+// ---------------------------------------------------------------- drawing
+// ---------------------------------------------------------------- tile view (debug)
+// Outlines the tiles and pixels behind the map, and reports for every level of the layer and of the terrain
+// the pixel size, tiles and bytes in view, which level is drawn and why, and what lies under the cursor.
+const DBG = {at:null, pick:null, tab:'cli', touch:false, t:0, raf:0};
+const kbs = n => n < 1024 ? fmt(n) + ' B' : n < 1048576 ? fmt(n/1024, n < 10240 ? 1 : 0) + ' KB' : fmt(n/1048576, 1) + ' MB';
+const mtxt = m => fmt(m, Number.isInteger(m) ? 0 : 1) + ' m';
+const NATIVE_AT = [110, 440, 1760];          // chooseLevel: metres per device pixel at which levels 0, 1, 2 take over
+function viewBox(W, H){ const k = DPR / V.res; return [V.cx - W/2/k, V.cy - H/2/k, V.cx + W/2/k, V.cy + H/2/k]; }
+function gridRange(gt0, gt3, size, nx, ny, W, H){
+  const [x0, y0, x1, y1] = viewBox(W, H);
+  return {c0:Math.max(0, Math.floor((x0 - gt0) / size)), c1:Math.min(nx - 1, Math.floor((x1 - gt0) / size)),
+          r0:Math.max(0, Math.floor((gt3 - y1) / size)), r1:Math.min(ny - 1, Math.floor((gt3 - y0) / size))};
+}
+function levStats(tier, lev, W, H){
+  // tiles of the grid in view, those that hold data, their bytes, how many are loaded, bytes still to read
+  const size = lev.cs * lev.gt[1], nx = Math.ceil(lev.shape[1] / lev.cs), ny = Math.ceil(lev.shape[0] / lev.cs);
+  const R = gridRange(lev.gt[0], lev.gt[3], size, nx, ny, W, H);
+  const grid = R.c1 < R.c0 || R.r1 < R.r0 ? 0 : (R.c1 - R.c0 + 1) * (R.r1 - R.r0 + 1);
+  let n = 0, bytes = 0, got = 0, need = 0;
+  for (let cy = R.r0; cy <= R.r1; cy++) for (let cx = R.c0; cx <= R.c1; cx++){
+    if (!hasChunk(tier, lev, cy, cx)) continue;
+    const key = `${cy}.${cx}`, b = lev.factor === 1 ? REFS.get(`${tier}/${key}`)[1] : lev.sz.get(key), e = chunks.get(`${lev.name}/${key}`);
+    n++; bytes += b;
+    if (e && e.state === 'ok') got++; else need += b;
+  }
+  return {grid, n, bytes, got, need};
+}
+function remaStats(lev, W, H){
+  const sz = lev.tile[1] * lev.res, R = gridRange(lev.gt[0], lev.gt[3], sz, lev.ntx, lev.nty, W, H);
+  const grid = R.c1 < R.c0 || R.r1 < R.r0 ? 0 : (R.c1 - R.c0 + 1) * (R.r1 - R.r0 + 1);
+  let n = 0, bytes = 0, got = 0, need = 0;
+  for (const i of tVisible(lev, W, H)){
+    const b = lev.tiles.get(i)[1], e = tcache.get(lev.name + '/' + i);
+    n++; bytes += b; if (e && e.state === 'ok') got++; else need += b;
+  }
+  return {grid, n, bytes, got, need};
+}
+function cellAt(tier, lev, x, y){
+  const px = lev.gt[1], col = Math.floor((x - lev.gt[0]) / px), row = Math.floor((lev.gt[3] - y) / px);
+  if (row < 0 || col < 0 || row >= lev.shape[0] || col >= lev.shape[1]) return {out:true};
+  const cy = Math.floor(row / lev.cs), cx = Math.floor(col / lev.cs), key = `${cy}.${cx}`;
+  const e = chunks.get(`${lev.name}/${key}`), r = row % lev.cs, c = col % lev.cs;
+  return {row, col, r, c, key, has:hasChunk(tier, lev, cy, cx), v:e && e.state === 'ok' ? e.data[r * lev.cs + c] : undefined};
+}
+const fileOf = t => decodeURIComponent(t.url.split('prefix=')[1]).split('/').pop();
+const codecOf = t => !t.compressor ? 'uncompressed' : t.compressor.id === 'imagecodecs_lzw' ? 'LZW' : t.compressor.bitspersample + '-bit packed';
+function drawDebug(g, W, H, k, tx, ty, tier, lev, vis, terr, ctl){
+  const ink = cssv('--ink'), acc = cssv('--accent'), dbg = cssv('--dbg'), card = cssv('--card');
+  const [vx0, vy0, vx1, vy1] = viewBox(W, H), L = levelsOf(tier);
+  g.save(); g.lineJoin = 'miter';
+  const lines = (gt0, gt3, step, nx, ny) => {           // grid lines of a lattice, over the part in view
+    const c0 = Math.max(0, Math.floor((vx0 - gt0) / step)), c1 = Math.min(nx, Math.ceil((vx1 - gt0) / step));
+    const r0 = Math.max(0, Math.floor((gt3 - vy1) / step)), r1 = Math.min(ny, Math.ceil((gt3 - vy0) / step));
+    const p = new Path2D(), X = c => Math.round((gt0 + c * step) * k + tx) + .5, Y = r => Math.round(-(gt3 - r * step) * k + ty) + .5;
+    for (let c = c0; c <= c1; c++){ p.moveTo(X(c), Y(r0)); p.lineTo(X(c), Y(r1)); }
+    for (let r = r0; r <= r1; r++){ p.moveTo(X(c0), Y(r)); p.lineTo(X(c1), Y(r)); }
+    return p;
+  };
+  // pixel grid of the drawn level, once its pixels are 8 screen pixels or more
+  const px = lev.gt[1], pp = px * k;
+  if (pp >= 8 * DPR){
+    g.strokeStyle = ink; g.lineWidth = 1; g.globalAlpha = Math.min(.3, .1 + (pp / DPR - 8) / 150);
+    g.stroke(lines(lev.gt[0], lev.gt[3], px, lev.shape[1], lev.shape[0])); g.globalAlpha = 1;
+  }
+  // the level's tile grid: every tile the file has room for
+  const size = lev.cs * px, sp = size * k;
+  if (sp >= 12 * DPR){
+    g.strokeStyle = ink; g.lineWidth = DPR; g.globalAlpha = .45; g.setLineDash([2 * DPR, 4 * DPR]);
+    g.stroke(lines(lev.gt[0], lev.gt[3], size, Math.ceil(lev.shape[1] / lev.cs), Math.ceil(lev.shape[0] / lev.cs)));
+    g.globalAlpha = 1; g.setLineDash([]);
+  }
+  // 100 m tiles that exist under an overview: available, not drawn at this zoom
+  if (lev.factor > 1 && REFS && 12800 * k >= 8 * DPR){
+    g.strokeStyle = cssv('--mute'); g.lineWidth = DPR; g.globalAlpha = .7;
+    for (const [cy, cx] of visibleChunks(tier, L[0], W, H)){ const [x, y, w, h] = chunkRect(L[0], cy, cx, k, tx, ty); g.strokeRect(Math.round(x) + .5, Math.round(y) + .5, Math.round(w), Math.round(h)); }
+    g.globalAlpha = 1;
+  }
+  // terrain tiles
+  if (terr){
+    const tl = terr.lev; g.strokeStyle = dbg; g.lineWidth = 1.5 * DPR; g.setLineDash([8 * DPR, 5 * DPR]);
+    for (const i of tVisible(tl, W, H)){ const [x, y, w, h] = tRect(tl, i, k, tx, ty); g.strokeRect(x + .5, y + .5, w, h); }
+    g.setLineDash([]);
+  }
+  // tiles that hold data: solid once read, dashed while loading
+  for (const [cy, cx] of vis){
+    const e = chunks.get(`${lev.name}/${cy}.${cx}`), st = e ? e.state : 'pending', [x, y, w, h] = chunkRect(lev, cy, cx, k, tx, ty);
+    g.strokeStyle = st === 'err' ? '#d33' : st === 'ok' ? ink : acc; g.lineWidth = (st === 'ok' ? 1.25 : 2) * DPR;
+    g.setLineDash(st === 'pending' ? [5 * DPR, 4 * DPR] : []);
+    g.strokeRect(Math.round(x) + .5, Math.round(y) + .5, Math.round(w), Math.round(h));
+  }
+  g.setLineDash([]);
+  // labels: tile key and bytes, kept clear of the controls
+  g.font = `${11 * DPR}px ui-monospace,SFMono-Regular,Menlo,monospace`; g.textAlign = 'left'; g.textBaseline = 'top';
+  const lh = 13 * DPR;
+  const taken = ctl.slice();
+  const tag = (txt, x, y, col, box, right, below) => {
+    const w = Math.max(...txt.map(s => g.measureText(s).width)) + 8 * DPR, h = txt.length * lh + 5 * DPR;
+    let bx = right ? x - w : x, by = below ? y - h : y, hit = null;
+    for (let tries = 0; tries < 4; tries++){
+      hit = taken.find(o => bx < o[2] && bx + w > o[0] && by < o[3] && by + h > o[1]);
+      if (!hit) break;
+      by = below ? hit[1] - h - 3 * DPR : hit[3] + 3 * DPR;
+    }
+    if (hit || bx < box[0] || bx + w > box[2] || by < box[1] || by + h > box[3]) return;
+    taken.push([bx, by, bx + w, by + h]);
+    g.globalAlpha = .9; g.fillStyle = card; g.fillRect(bx, by, w, h); g.globalAlpha = 1;
+    g.fillStyle = col; txt.forEach((s, j) => g.fillText(s, bx + 4 * DPR, by + 3 * DPR + j * lh));
+  };
+  if (sp >= 130 * DPR) for (const [cy, cx] of vis){
+    const e = chunks.get(`${lev.name}/${cy}.${cx}`), [x, y, w, h] = chunkRect(lev, cy, cx, k, tx, ty), key = `${cy}.${cx}`;
+    const box = [Math.max(x, 0), Math.max(y, 0), Math.min(x + w, W), Math.min(y + h, H)];
+    const txt = lev.factor === 1 ? [`${tier}/${key}`, `${kbs(REFS.get(`${tier}/${key}`)[1])} @ ${fmt(REFS.get(`${tier}/${key}`)[0])}`]
+                                 : [`${lev.name}/${key}`, `${kbs(lev.sz.get(key))} zlib`];
+    if (e && e.state !== 'ok') txt.push(e.state === 'err' ? 'failed' : 'loading');
+    tag(txt, box[0] + 4 * DPR, box[1] + 4 * DPR, ink, box);
+  }
+  if (terr){
+    const tl = terr.lev, ts = tl.tile[1] * tl.res * k;
+    if (ts >= 150 * DPR) for (const i of tVisible(tl, W, H)){
+      const [x, y, w, h] = tRect(tl, i, k, tx, ty), box = [Math.max(x, 0), Math.max(y, 0), Math.min(x + w, W), Math.min(y + h, H)];
+      tag([`${tl.name} #${i}`, kbs(tl.tiles.get(i)[1])], box[2] - 4 * DPR, box[3] - 4 * DPR, dbg, box, true, true);
+    }
+  }
+  // the drawn pixel and the 100 m pixel under the cursor
+  if (DBG.at){
+    const [x, y] = DBG.at;
+    const mark = (l, col, lw) => {
+      const p = l.gt[1], c = Math.floor((x - l.gt[0]) / p), r = Math.floor((l.gt[3] - y) / p), s = p * k;
+      if (s < 3 * DPR) return;
+      g.strokeStyle = col; g.lineWidth = lw; g.strokeRect((l.gt[0] + c * p) * k + tx, -(l.gt[3] - r * p) * k + ty, s, s);
+    };
+    mark(lev, ink, 2 * DPR); if (lev.factor > 1) mark(L[0], acc, 1.5 * DPR);
+  }
+  g.restore();
+}
+function renderDebug(){
+  const el = $('#dbg');
+  if (!S.tiles || !C || !lastInfo.lev){ el.innerHTML = ''; return; }
+  const W = cv.width, H = cv.height, tier = S.tier, t = C.tiers[tier], L = levelsOf(tier), lev = lastInfo.lev, li = L.indexOf(lev);
+  const rows = [];
+  L.forEach((l, j) => {
+    const st = j === 0 && !REFS ? null : levStats(tier, l, W, H), on = l === lev;
+    rows.push(`<tr${on ? ' class="on"' : ''}><td>${on ? '&#9654;' : ''}</td><td>${mtxt(l.gt[1])}</td><td>${fmt(l.cs * l.gt[1] / 1000, 1)} km</td>
+      <td>${st ? fmt(st.n) + ' / ' + fmt(st.grid) : '&ndash;'}</td><td>${st ? kbs(st.bytes) : '&ndash;'}</td><td>${st ? fmt(st.got) : '&ndash;'}</td></tr>`);
+  });
+  const ratio = lev.gt[1] / V.res;
+  let why = lev.factor === 1
+    ? `Drawn from the 100 m tiles themselves, read by byte range from <code>${esc(fileOf(t))}</code> at AADC.`
+    : `Drawn from the ${mtxt(lev.gt[1])} overview: each of its pixels is the most common class among the ${lev.factor} &times; ${lev.factor} pixels at 100 m beneath it, so units smaller than that can vanish.`;
+  if (lev.factor > 1){
+    if (lastInfo.capped){ const s0 = levStats(tier, L[0], W, H); why += ` The 100 m tiles in view would need ${kbs(s0.need)} more (${fmt(s0.n)} tiles); the page reads at most 6 MB or 600 tiles at once, so zoom in a little further.`; }
+    else if (li === 1 && !REFS) why += ' The 100 m tile index is still loading.';
+    else why += ` The ${mtxt(L[li - 1].gt[1])} level takes over when 1 screen pixel is ${fmt(NATIVE_AT[li - 1] * DPR)} m or less (now ${fmt(V.res)} m).`;
+  }
+  why += ratio >= 1 ? ` One drawn pixel spans ${fmt(ratio, 1)} screen pixels.` : ` One screen pixel spans ${fmt(1 / ratio, 1)} drawn pixels, and shows only one of them.`;
+  const ref = C.tiers.tier2.geotransform, frac = v => { const d = ((v % 100) + 100) % 100; return d > 99.99 || d < 0.01 ? 0 : d; };
+  const dxE = frac(t.geotransform[0] - ref[0]), dyS = frac(ref[3] - t.geotransform[3]);
+  const grid = `${fmt(t.shape[1])} &times; ${fmt(t.shape[0])} pixels of 100 m, ${codecOf(t)}, 128 &times; 128 tiles; ${fmt(t.tiles_present)} of ${fmt(t.tiles_total)} tiles hold data (${kbs(t.present_bytes)}). Top-left corner ${fmt(t.geotransform[0], 3)}, ${fmt(t.geotransform[3], 3)} (EPSG:3031)` +
+    (dxE || dyS ? `, which is ${fmt(dxE, 2)} m east and ${fmt(dyS, 2)} m south of the other layers' pixel lattice.` : '.');
+  let terrain = '<p class="small">Terrain is off.</p>';
+  if (S.terrain && REMA && lastInfo.terr){
+    const RL = REMA.levels, shown = lastInfo.terr.lev, lim = Math.max(100, V.res * 1.5);
+    let wi = 0; for (let j = RL.length - 1; j >= 0; j--) if (RL[j].res <= lim){ wi = j; break; }
+    const tr = RL.map((l, j) => {
+      const st = remaStats(l, W, H), on = l === shown;
+      return `<tr${on ? ' class="on"' : ''}><td>${on ? '&#9654;' : j === wi ? '&#9655;' : ''}</td><td>${mtxt(l.res)}</td><td>${fmt(l.tile[1] * l.res / 1000, 1)} km</td>
+        <td>${fmt(st.n)} / ${fmt(st.grid)}</td><td>${kbs(st.bytes)}</td><td>${fmt(st.got)}</td></tr>`;
+    }).join('');
+    const sw = RL.indexOf(shown);
+    const twhy = sw !== wi
+      ? `The ${mtxt(RL[wi].res)} level (&#9655;) fits the zoom but needs ${kbs(remaStats(RL[wi], W, H).need)} not yet read, more than the 3 MB read at once, so a coarser level is drawn.`
+      : wi === 0 && RL[0].res > V.res * 1.5 ? `Drawn from 100 m, the finest level there is; one of its pixels spans ${fmt(RL[0].res / V.res, 1)} screen pixels.`
+      : `Drawn from the coarsest level whose pixels span at most 1.5 screen pixels (here ${fmt(shown.res / V.res, 1)}).`;
+    terrain = `<div class="tw"><table><tr><th></th><th>pixel</th><th>tile</th><th>tiles in view</th><th>bytes</th><th>read</th></tr>${tr}</table></div>
+      <p class="small">${twhy}</p>`;
+  }
+  if (!el.querySelector('.dbg')) el.innerHTML = `<div class="card dbg"><div class="k" data-p="head"></div>
+    <h3 data-p="title"></h3><div data-p="lev"></div>
+    <h3 data-p="pth"></h3><div id="dbgPt"></div>
+    <h3>Terrain levels (REMA v2)</h3><div data-p="ter"></div>
+    <p class="small"><span class="ln"></span>tile read &nbsp;<span class="ln" style="border-top-style:dashed;border-color:var(--accent)"></span>loading &nbsp;<span class="ln" style="border-top-width:1px;border-color:var(--mute)"></span>100 m tile, not drawn at this zoom &nbsp;<span class="ln" style="border-top-style:dotted"></span>tile grid &nbsp;<span class="ln" style="border-top-style:dashed;border-color:var(--dbg)"></span>terrain tile</p>
+    <h3>Check a tile yourself</h3><div id="dbgCode"></div>
+    <details><summary class="small">About these numbers</summary>
+    <p class="small">&ldquo;Tiles in view&rdquo; counts the tiles that hold ice-free ground against every tile of the grid in view; the rest hold none and are never read. &ldquo;Read&rdquo; counts those in the page's cache. Bytes are as stored: for 100 m, the byte ranges in the GeoTIFF at AADC; for the coarser levels, the zlib chunks of the overviews served with this page.</p>
+    <p class="small" data-p="grid"></p>
+    <p class="small">Terrain: 512 &times; 512 tiles, LZW, from <a href="https://github.com/mdsumner/rema-ovr">rema-ovr</a> on GitHub. 100 m is an Int16 COG without overviews; 500 m and coarser are a Float32 COG and its five internal overviews, whose pixel sizes are the extent divided by the overview's width, so not round numbers.</p>
+    </details></div>`;
+  const set = (part, html) => { const n = el.querySelector(`[data-p="${part}"]`); if (n._h !== html){ n._h = html; n.innerHTML = html; } };
+  set('head', `Tile view &middot; 1 screen pixel = ${fmt(V.res, V.res < 100 ? 1 : 0)} m${DPR !== 1 ? ` (${fmt(DPR, 1)} device pixels)` : ''}`);
+  set('title', `${esc(TNAME[S.tier].replace(/ (environment|habitat complex|regional ecosystem)$/, ''))} levels`);
+  set('lev', `<div class="tw"><table><tr><th></th><th>pixel</th><th>tile</th><th>tiles in view</th><th>bytes</th><th>read</th></tr>${rows.join('')}</table></div><p class="small">${why}</p>`);
+  set('pth', `Under the ${DBG.touch ? 'last tap' : 'cursor'}`);
+  set('ter', terrain);
+  set('grid', grid);
+  renderDebugCode();
+  renderDebugPoint();
+}
+function renderDebugPoint(){
+  const el = $('#dbgPt'); if (!el || !S.tiles || !C || !lastInfo.lev) return;
+  if (!DBG.at){ el.innerHTML = `<p class="small">${matchMedia('(hover: hover)').matches ? 'Point at' : 'Tap'} the map to see the drawn pixel and the 100 m pixel beneath it.</p>`; return; }
+  const [x, y] = DBG.at, tier = S.tier, t = C.tiers[tier], L = levelsOf(tier), lev = lastInfo.lev, [lon, lat] = inv(x, y);
+  const cls = v => v === t.fill ? 'no ice-free ground (fill)' : byV[tier].get(v) ? `<b>${esc(byV[tier].get(v).id)}</b>` : 'value ' + v;
+  const out = [], nat = cellAt(tier, L[0], x, y);
+  if (nat.out) out.push('Outside this layer\'s grid.');
+  else {
+    if (lev.factor > 1){
+      const d = cellAt(tier, lev, x, y);
+      out.push(`Drawn: ${mtxt(lev.gt[1])} pixel (${fmt(d.row)}, ${fmt(d.col)}) in <code>${lev.name}/${d.key}</code>: ` +
+        (!d.has ? 'no chunk here' : d.v === undefined ? 'not loaded' : cls(d.v)));
+    }
+    const r = nat.has && REFS ? REFS.get(`${tier}/${nat.key}`) : null;
+    out.push(`100 m pixel (${fmt(nat.row)}, ${fmt(nat.col)}), (${nat.r}, ${nat.c}) in tile <code>${tier}/${nat.key}</code>` + (r ? `, bytes ${fmt(r[0])}&ndash;${fmt(r[0] + r[1] - 1)}` : '') + ': ' +
+      (!nat.has ? (REFS ? 'no tile: nothing in this 12.8 km tile, so it is never read' : 'tile index loading')
+                : nat.v === undefined ? 'not read yet (zoom in to read it)' : cls(nat.v)));
+  }
+  if (S.terrain && REMA && lastInfo.terr){
+    const tl = lastInfo.terr.lev, c = Math.floor((x - tl.gt[0]) / tl.res), rr = Math.floor((tl.gt[3] - y) / tl.res);
+    const i = Math.floor(rr / tl.tile[0]) * tl.ntx + Math.floor(c / tl.tile[1]);
+    const L0 = REMA.levels[0], c0 = Math.floor((x - L0.gt[0]) / L0.res), r0 = Math.floor((L0.gt[3] - y) / L0.res);
+    const e0 = tcache.get(L0.name + '/' + (Math.floor(r0 / L0.tile[0]) * L0.ntx + Math.floor(c0 / L0.tile[1])));
+    const z = e0 && e0.state === 'ok' && e0.z ? e0.z[(r0 % L0.tile[0]) * L0.tile[1] + (c0 % L0.tile[1])] : null;
+    out.push(`Terrain: ${mtxt(tl.res)} pixel (${fmt(rr)}, ${fmt(c)}) in <code>${tl.name} #${i}</code>` + (tl.tiles.has(i) ? '' : ' (no tile)') +
+      (z !== null && z > -1000 && z !== L0.nodata ? `; 100 m height ${fmt(z)} m` : ''));
+  }
+  el.innerHTML = `<p class="small">${llTxt(lon, lat)} &middot; x ${fmt(x)}, y ${fmt(y)} m</p>` + out.map(s => `<p class="small">${s}</p>`).join('');
+}
+function debugCode(tab){
+  // code that reads the tile and pixel at the clicked spot straight from the source files
+  const [x, y] = DBG.pick, tier = S.tier, t = C.tiers[tier], L = levelsOf(tier), nat = cellAt(tier, L[0], x, y);
+  if (nat.out) return null;
+  const [cy, cx] = nat.key.split('.').map(Number), xoff = cx * 128, yoff = cy * 128;
+  const w = Math.min(128, t.shape[1] - xoff), h = Math.min(128, t.shape[0] - yoff), ref = REFS && REFS.get(`${tier}/${nat.key}`);
+  const cls = nat.v === undefined ? null : nat.v === t.fill ? 'fill' : byV[tier].get(nat.v) ? byV[tier].get(nat.v).id : null;
+  const nod = nat.v === t.fill, exp = nat.v === undefined ? '' : nod ? `the page read ${nat.v}, the file's no-data value` : `the page read ${nat.v} (${cls || 'unnamed'})`;
+  const blk = `${cx},${cy}`, name = `${tier}_block_${cx}_${cy}`, src = `/vsicurl/${t.url}`;
+  // terrain: the level drawn under the same spot
+  let rm = null;
+  if (S.terrain && REMA && lastInfo.terr){
+    const tl = lastInfo.terr.lev, c = Math.floor((x - tl.gt[0]) / tl.res), r = Math.floor((tl.gt[3] - y) / tl.res);
+    const bx = Math.floor(c / tl.tile[1]), by = Math.floor(r / tl.tile[0]), ov = tl.name.match(/_ov(\d+)$/);
+    if (c >= 0 && r >= 0 && c < tl.shape[1] && r < tl.shape[0])
+      rm = {tl, bx, by, r: r % tl.tile[0], c: c % tl.tile[1], vrt:`vrt:///vsicurl/${tl.url}?${ov ? `oo=OVERVIEW_LEVEL=${ov[1] - 1}&` : ''}block=${bx},${by}`, rng:tl.tiles.get(by * tl.ntx + bx)};
+  }
+  if (tab === 'cli') return [
+    `# Tested with GDAL 3.14 (dev). AADC's link redirects to a signed URL that refuses HEAD requests:`,
+    `export CPL_VSIL_CURL_USE_HEAD=NO GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR`,
+    `SRC='${src}'`, ``,
+    `# the 100 m pixel (column ${nat.col}, line ${nat.row})${exp ? '; ' + exp : ''}${nod ? ',\n# which pixel-info reports as a band with no value' : ''}`,
+    `gdal raster pixel-info -i "$SRC" --position ${nat.col},${nat.row}`, ``,
+    `# block ${blk}: ${w} x ${h} pixels from column ${xoff}, line ${yoff}`,
+    `gdal raster clip -i "$SRC" --window ${xoff},${yoff},${w},${h} -o ${name}.tif`,
+    `gdal raster info --stats ${name}.tif`, ``,
+    `# vrt:// can name the block, but it takes its options after the first "?",`,
+    `# which cuts AADC's download URL; with a local copy of the file:`,
+    `gdal raster info --stats "vrt://${fileOf(t)}?block=${blk}"`,
+    ...(rm ? [``, `# terrain drawn here: ${rm.tl.name}, block ${rm.bx},${rm.by} (this URL has no "?", so vrt:// works remotely)`,
+              `gdal raster info --stats "${rm.vrt}"`] : [])].join('\n');
+  if (tab === 'py') return [
+    `from osgeo import gdal`, `gdal.UseExceptions()`,
+    `gdal.SetConfigOption("CPL_VSIL_CURL_USE_HEAD", "NO")   # AADC's signed URLs refuse HEAD`,
+    `gdal.SetConfigOption("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")`, ``,
+    `ds = gdal.Open("${src}")`, `band = ds.GetRasterBand(1)`,
+    `tile = band.ReadAsArray(${xoff}, ${yoff}, ${w}, ${h})   # block ${blk}`,
+    `print(tile[${nat.r}, ${nat.c}])${exp ? '   # ' + exp : ''}`,
+    `print(band.GetMetadataItem("BLOCK_OFFSET_${cx}_${cy}", "TIFF"), band.GetMetadataItem("BLOCK_SIZE_${cx}_${cy}", "TIFF"))${ref ? `   # refs: ${ref[0]} ${ref[1]}` : ''}`,
+    ...(rm ? [``, `# terrain drawn here: ${rm.tl.name}, block ${rm.bx},${rm.by}`, `rema = gdal.Open("${rm.vrt}")`,
+              `print(rema.ReadAsArray()[${rm.r}, ${rm.c}])   # height in metres`] : [])].join('\n');
+  if (tab === 'r') return [
+    `library(gdalraster)`,
+    `set_config_option("CPL_VSIL_CURL_USE_HEAD", "NO")   # AADC's signed URLs refuse HEAD`,
+    `set_config_option("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")`, ``,
+    `ds <- new(GDALRaster, "${src}")`,
+    `v <- ds$read(band = 1, xoff = ${xoff}, yoff = ${yoff}, xsize = ${w}, ysize = ${h}, out_xsize = ${w}, out_ysize = ${h})`,
+    `tile <- matrix(v, nrow = ${h}, ncol = ${w}, byrow = TRUE)   # block ${blk}`,
+    `tile[${nat.r + 1}, ${nat.c + 1}]${exp ? '   # ' + exp : ''}${nod ? ' (NA here)' : ''}`,
+    `ds$getMetadataItem(band = 1, mdi_name = "BLOCK_OFFSET_${cx}_${cy}", domain = "TIFF")${ref ? `   # refs: ${ref[0]}` : ''}`,
+    `ds$close()`,
+    ...(rm ? [``, `# terrain drawn here: ${rm.tl.name}, block ${rm.bx},${rm.by}`, `rema <- new(GDALRaster, "${rm.vrt}")`,
+              `rema$read(band = 1, xoff = ${rm.c}, yoff = ${rm.r}, xsize = 1, ysize = 1, out_xsize = 1, out_ysize = 1)   # height in metres`, `rema$close()`] : [])].join('\n');
+  if (tab === 'bytes'){
+    if (!ref) return `# Block ${blk} holds no ice-free ground, so it is not in the refs and the page never reads it.\n# The GDAL forms read it from the file.`;
+    const comp = t.compressor, dec = !comp ? `tile = numpy.frombuffer(b, "${t.dtype}").reshape(128, 128)`
+      : comp.id === 'imagecodecs_lzw' ? `tile = numpy.frombuffer(imagecodecs.lzw_decode(b), "${t.dtype}").reshape(128, 128)`
+      : comp.bitspersample === 4 ? `a = numpy.frombuffer(b, numpy.uint8)\ntile = numpy.stack([a >> 4, a & 15], 1).reshape(128, 128)   # 4-bit, high nibble first`
+      : `a = numpy.frombuffer(b, numpy.uint8)\ntile = numpy.stack([(a >> s) & 3 for s in (6, 4, 2, 0)], 1).reshape(128, 128)   # 2-bit, high bits first`;
+    return [`# What the page does: fetch block ${blk}'s byte range (from the kerchunk refs) and decode it.`,
+      `curl -sL -r ${ref[0]}-${ref[0] + ref[1] - 1} '${t.url}' -o ${name}.bin`, ``,
+      `python3 - <<'EOF'`, `import numpy${comp && comp.id === 'imagecodecs_lzw' ? ', imagecodecs' : ''}`,
+      `b = open("${name}.bin", "rb").read()   # ${ref[1]} bytes`, dec,
+      `print(tile[${nat.r}, ${nat.c}])${exp ? '   # ' + exp : ''}`, `EOF`].join('\n');
+  }
+  return null;
+}
+function renderDebugCode(){
+  const el = $('#dbgCode'); if (!el) return;
+  let html;
+  if (!DBG.pick) html = `<p class="small">Click or tap a spot on the map for code that reads its 100 m tile and pixel straight from the source files, to check against what the page shows.</p>`;
+  else {
+    const tabs = [['cli', 'GDAL CLI'], ['py', 'Python'], ['r', 'R'], ['bytes', 'Bytes']];
+    const code = debugCode(DBG.tab), [lon, lat] = inv(...DBG.pick);
+    html = `<p class="small">For the spot you last clicked, ${llTxt(lon, lat)}.</p>
+      <div class="codehead"><span class="dtabs">${tabs.map(([k, l]) => `<button data-dbgtab="${k}" aria-pressed="${k === DBG.tab}">${l}</button>`).join('')}</span><button data-copy="dbgSrc">Copy</button></div>
+      <pre><code id="dbgSrc">${esc(code || 'Outside this layer\'s grid.')}</code></pre>`;
+  }
+  if (el._h !== html){ el._h = html; el.innerHTML = html; }
+}
+function debugHover(ev){
+  DBG.at = toMap(ev.clientX, ev.clientY); DBG.touch = false;
+  if (!DBG.raf) DBG.raf = requestAnimationFrame(() => { DBG.raf = 0; renderDebugPoint(); requestDraw(); });
+}
+
+let drawPending = false;
+function requestDraw(){ if (!drawPending){ drawPending = true; requestAnimationFrame(draw); } }
+const paths = {};
+function polyPath(polys, q){
+  const p = new Path2D();
+  for (const rings of polys) for (const r of rings){
+    let x = 0, y = 0;
+    for (let i = 0; i < r.length; i += 2){ x += r[i]; y += r[i+1]; if (i) p.lineTo(x*q, y*q); else p.moveTo(x*q, y*q); }
+    p.closePath();
+  }
+  return p;
+}
+function coast(name){ return paths[name] ||= polyPath(CTX.coast[name], CTX.coast.q); }
+function chunkCanvas(e){
+  const key = e.key + '|' + lutVer;
+  let c = rendered.get(e.key);
+  if (c && c.v === lutVer) return c.cv;
+  const n = e.lev.cs, cvs = c && c.cv || document.createElement('canvas');
+  cvs.width = cvs.height = n;
+  const g = cvs.getContext('2d'), img = g.createImageData(n, n), u = new Uint32Array(img.data.buffer), d = e.data, L = LUT.length, lut = LUT;
+  for (let i = 0; i < d.length; i++){ const v = d[i]; u[i] = v >= 0 && v < L ? lut[v] : 0; }
+  g.putImageData(img, 0, 0);
+  rendered.set(e.key, {v:lutVer, cv:cvs});
+  return cvs;
+}
+function chunkRect(lev, cy, cx, k, tx, ty){
+  const size = lev.cs * lev.gt[1];
+  const x0 = lev.gt[0] + cx*size, y0 = lev.gt[3] - cy*size;
+  return [x0*k + tx, -y0*k + ty, size*k, size*k];
+}
+let lastInfo = {};
+function draw(){
+  drawPending = false;
+  if (!C || !CTX) return;
+  const W = cv.width, H = cv.height, k = DPR / V.res, tx = W/2 - V.cx*k, ty = H/2 + V.cy*k;
+  const g = cx2;
+  g.setTransform(1,0,0,1,0,0); g.fillStyle = cssv('--ocean'); g.fillRect(0, 0, W, H);
+  const detail = V.res < 900;
+  g.setTransform(k, 0, 0, -k, tx, ty);
+  g.fillStyle = cssv('--ice'); g.fill(coast(detail ? 'detail_land' : 'land'), 'evenodd');
+  g.fillStyle = cssv('--shelf'); g.fill(coast(detail ? 'detail_ice' : 'ice'), 'evenodd');
+  g.setTransform(1,0,0,1,0,0);
+  const terr = S.terrain && REMA ? drawTerrain(g, W, H, k, tx, ty) : null;
+  g.setTransform(k, 0, 0, -k, tx, ty);
+  g.strokeStyle = cssv('--coast'); g.lineWidth = 1 / k; g.stroke(coast(detail ? 'detail_land' : 'land'));
+  g.setTransform(1,0,0,1,0,0);
+  g.imageSmoothingEnabled = false;
+
+  const tier = S.tier, L = levelsOf(tier), ch = chooseLevel(tier, W, H), lev = ch.lev;
+  const under = L[Math.min(3, L.indexOf(lev) + (lev.factor === 1 ? 2 : 1))];
+  let loading = 0, shown = 0;
+  const vis = visibleChunks(tier, lev, W, H);
+  onScreen = new Set(vis.map(([a, b]) => `${lev.name}/${a}.${b}`));
+  if (under && under !== lev) for (const [a, b] of visibleChunks(tier, under, W, H)) onScreen.add(`${under.name}/${a}.${b}`);
+  for (const [cy, cxx] of vis){
+    const e = want(tier, lev, cy, cxx);
+    const [x, y, w, h] = chunkRect(lev, cy, cxx, k, tx, ty);
+    if (e.state === 'ok'){ g.drawImage(chunkCanvas(e), x, y, w, h); shown++; continue; }
+    if (e.state === 'pending') loading++;
+    if (under && under !== lev){                       // coarser level stands in until the tile arrives
+      g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+      const ux = Math.floor(((lev.gt[0] + cxx*lev.cs*lev.gt[1]) - under.gt[0]) / (under.cs*under.gt[1]));
+      const uy = Math.floor((under.gt[3] - (lev.gt[3] - cy*lev.cs*lev.gt[1])) / (under.cs*under.gt[1]));
+      if (hasChunk(tier, under, uy, ux)){ const u = want(tier, under, uy, ux); if (u.state === 'ok'){ const [a, b, c, d] = chunkRect(under, uy, ux, k, tx, ty); g.drawImage(chunkCanvas(u), a, b, c, d); } }
+      g.restore();
+    }
+  }
+  // protected areas
+  const labelBoxes = [], cr = cv.getBoundingClientRect();
+  for (const el of document.querySelectorAll('.mapwrap .ctl, .mapwrap .foot')){    // no labels under the controls
+    const r = el.getBoundingClientRect();
+    if (r.width) labelBoxes.push([(r.left - cr.left) * DPR, (r.top - cr.top) * DPR, (r.right - cr.left) * DPR, (r.bottom - cr.top) * DPR]);
+  }
+  const ctlBoxes = labelBoxes.slice();
+  if (S.aspa){
+    g.save(); g.setTransform(k, 0, 0, -k, tx, ty);
+    g.strokeStyle = cssv('--aspa'); g.lineWidth = 1.6 * DPR / k;
+    g.fillStyle = cssv('--aspa');
+    for (const a of CTX.aspas){
+      const wpx = (a.bbox[2] - a.bbox[0]) * k;
+      if (wpx < 5){ continue; }
+      a._p ||= polyPath(a.polys, 10); g.globalAlpha = .14; g.fill(a._p, 'evenodd'); g.globalAlpha = 1; g.stroke(a._p);
+    }
+    g.restore();
+    g.fillStyle = cssv('--aspa');
+    for (const a of CTX.aspas){
+      const wpx = (a.bbox[2] - a.bbox[0]) * k; if (wpx >= 5) continue;
+      const sx = a.label[0]*k + tx, sy = -a.label[1]*k + ty;
+      if (sx < -10 || sy < -10 || sx > W + 10 || sy > H + 10) continue;
+      g.beginPath(); g.moveTo(sx, sy - 4*DPR); g.lineTo(sx + 4*DPR, sy); g.lineTo(sx, sy + 4*DPR); g.lineTo(sx - 4*DPR, sy); g.closePath(); g.fill();
+    }
+    if (V.res < 120){
+      g.font = `600 ${12*DPR}px "Source Sans 3",sans-serif`; g.textAlign = 'center'; g.lineWidth = 3*DPR; g.strokeStyle = cssv('--ice');
+      for (const a of CTX.aspas){ const sx = a.label[0]*k + tx, sy = -a.label[1]*k + ty; if (sx < 0 || sy < 0 || sx > W || sy > H) continue; const t = 'ASPA ' + a.no, w = g.measureText(t).width; g.strokeText(t, sx, sy); g.fillText(t, sx, sy); labelBoxes.push([sx - w/2, sy - 12*DPR, sx + w/2, sy + 3*DPR]); }
+    }
+  }
+  // selection: presence cells, where the map is too coarse to show the unit itself
+  if (S.sel && S.sel.tier === tier && lev.factor >= 4){
+    const c = S.sel.c, t = C.tiers[tier], gw = t.cells.W, gt = t.geotransform, cs = 6400;
+    const ring = lev.factor < 64, r = ring ? Math.max(3*DPR, cs*k*0.5) : Math.max(3*DPR, cs*k*0.45);
+    g.fillStyle = c.color; g.strokeStyle = cssv('--ink'); g.lineWidth = (ring ? 1 : 1.2)*DPR;
+    if (ring) g.globalAlpha = .55;
+    let idx = 0;
+    for (const d of c.cells){
+      idx += d; const cyy = Math.floor(idx / gw), cxx = idx - cyy*gw;
+      const sx = (gt[0] + (cxx + .5)*cs)*k + tx, sy = -(gt[3] - (cyy + .5)*cs)*k + ty;
+      if (sx < -r || sy < -r || sx > W + r || sy > H + r) continue;
+      g.beginPath(); g.arc(sx, sy, r, 0, 7); if (!ring) g.fill(); g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+  // bioregion names: spaced capitals, kept on screen at every zoom
+  if (S.acbr){
+    g.font = `600 ${11.5*DPR}px "Source Sans 3",sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
+    g.lineWidth = 3.5*DPR; g.strokeStyle = cssv('--ice'); g.fillStyle = cssv('--mute');
+    const boxes = labelBoxes, lh = 13*DPR;
+    for (const a of CTX.acbrs.slice().sort((p, q) => q.area_km2 - p.area_km2)){
+      if (a.id === 2) continue;                                    // South Orkney Islands: no inventory data
+      const t = a.name.toUpperCase().split('').join('\u200a'), w = g.measureText(t).width + 8*DPR;   // hair spaces: even tracking everywhere
+      for (const [cx0, cy0] of acbrCandidates(a, k, tx, ty, W, H, 12)){
+        const sx = Math.min(W - w/2, Math.max(w/2, cx0)), sy = Math.min(H - 4*DPR, Math.max(lh, cy0 + 5*DPR));
+        const bx = [sx - w/2, sy - lh, sx + w/2, sy + 4*DPR];
+        if (overlaps(bx, boxes)) continue;
+        boxes.push(bx); g.strokeText(t, sx, sy); g.fillText(t, sx, sy);
+        break;
+      }
+    }
+  }
+  // place names
+  if (S.places && PL) drawPlaces(g, W, H, k, tx, ty, labelBoxes);
+  if (S.tiles) drawDebug(g, W, H, k, tx, ty, tier, lev, vis, terr, ctlBoxes);
+  // pin
+  if (S.pin){
+    const sx = S.pin[0]*k + tx, sy = -S.pin[1]*k + ty;
+    g.lineWidth = 2.5*DPR; g.strokeStyle = cssv('--bg'); g.beginPath(); g.arc(sx, sy, 8*DPR, 0, 7); g.stroke();
+    g.lineWidth = 2*DPR; g.strokeStyle = cssv('--ink'); g.beginPath(); g.arc(sx, sy, 8*DPR, 0, 7); g.stroke();
+  }
+  lastInfo = {lev, loading: loading + (terr ? terr.loading : 0), shown, capped:ch.capped, terr};
+  status(); scalebar();
+  if (S.tiles){ clearTimeout(DBG.t); DBG.t = setTimeout(renderDebug, 150); }
+}
+function status(){
+  const {lev, loading, capped} = lastInfo; if (!lev) return;
+  const what = lev.factor === 1 ? '<b>100 m tiles from data.aad.gov.au</b>' : `overview, ${fmt(lev.gt[1]/1000, lev.gt[1] < 1000 ? 1 : 1)} km squares`;
+  const hint = capped ? ' &middot; zoom in for 100 m' : (lev.factor > 1 && V.res / DPR <= 440 && !REFS ? ' &middot; loading index' : '');
+  const b = net.aadcBytes, bt = b < 1048576 ? fmt(b/1024) + ' KB' : fmt(b/1048576, 1) + ' MB';
+  const kb = n => n < 1048576 ? fmt(n/1024) + ' KB' : fmt(n/1048576, 1) + ' MB';
+  const rema = net.remaBytes ? ` &middot; <span class="lbl">terrain from </span>GitHub: ${kb(net.remaBytes)}` : '';
+  $('#status').innerHTML = `${what}${hint}${loading ? ' &middot; loading ' + loading : ''} &middot; <span class="lbl">read from </span>AADC: ${bt}${rema}`;
+}
+function scalebar(){
+  const target = 110 * V.res, p = Math.pow(10, Math.floor(Math.log10(target))), m = [1, 2, 5, 10].map(f => f*p).filter(v => v <= target).pop();
+  $('#sbar').style.width = (m / V.res) + 'px';
+  $('#sbl').textContent = m >= 1000 ? fmt(m/1000) + ' km' : fmt(m) + ' m';
+}
+function banner(html){ const b = $('#banner'); b.innerHTML = html; b.style.display = html ? 'block' : 'none'; }
+
+// ---------------------------------------------------------------- interaction
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.max(1, Math.round(r.width * DPR)); cv.height = Math.max(1, Math.round(r.height * DPR));
+  requestDraw();
+}
+const ro = new ResizeObserver(resize); ro.observe(cv);
+const toMap = (sx, sy) => { const r = cv.getBoundingClientRect(); return [V.cx + (sx - r.left - r.width/2) * V.res, V.cy - (sy - r.top - r.height/2) * V.res]; };
+function zoomAt(f, sx, sy){
+  const r = cv.getBoundingClientRect();
+  if (sx == null){ sx = r.left + r.width/2; sy = r.top + r.height/2; }
+  const [mx, my] = toMap(sx, sy);
+  const nr = Math.min(12000, Math.max(6, V.res * f));
+  V.cx = mx - (sx - r.left - r.width/2) * nr; V.cy = my + (sy - r.top - r.height/2) * nr; V.res = nr;
+  requestDraw(); saveHash();
+}
+function fitAll(){
+  const r = cv.getBoundingClientRect();
+  V.cx = -23500; V.cy = -84000; V.res = Math.max(4800000 / r.height, 5300000 / r.width) * (r.width < 600 ? 1.06 : 0.98);
+  requestDraw(); saveHash();
+}
+function fitBox(b, pad = 1.4){
+  const r = cv.getBoundingClientRect();
+  V.cx = (b[0] + b[2]) / 2; V.cy = (b[1] + b[3]) / 2;
+  V.res = Math.min(12000, Math.max(25, Math.max((b[2] - b[0]) / r.width, (b[3] - b[1]) / r.height) * pad));
+  requestDraw(); saveHash();
+}
+const ptrs = new Map(); let drag = null, moved = 0, tapT = 0;
+cv.addEventListener('pointerdown', ev => {
+  cv.setPointerCapture(ev.pointerId); ptrs.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  drag = {x:ev.clientX, y:ev.clientY, cx:V.cx, cy:V.cy, res:V.res, d:null}; moved = 0;
+  if (ptrs.size === 2){ const [a, b] = [...ptrs.values()]; drag.d = Math.hypot(a[0]-b[0], a[1]-b[1]); drag.m = [(a[0]+b[0])/2, (a[1]+b[1])/2]; drag.mm = toMap(...drag.m); }
+  cv.classList.add('drag');
+});
+cv.addEventListener('pointermove', ev => {
+  const [lon, lat] = inv(...toMap(ev.clientX, ev.clientY)); $('#ll').textContent = llTxt(lon, lat);
+  if (S.tiles && ev.pointerType === 'mouse' && !drag) debugHover(ev);
+  if (!drag || !ptrs.has(ev.pointerId)) return;
+  ptrs.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  if (ptrs.size === 2 && drag.d){
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0]-b[0], a[1]-b[1]), m = [(a[0]+b[0])/2, (a[1]+b[1])/2], r = cv.getBoundingClientRect();
+    V.res = Math.min(12000, Math.max(6, drag.res * drag.d / Math.max(d, 1)));
+    V.cx = drag.mm[0] - (m[0] - r.left - r.width/2) * V.res; V.cy = drag.mm[1] + (m[1] - r.top - r.height/2) * V.res;
+    moved = 99; requestDraw(); return;
+  }
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; moved = Math.max(moved, Math.hypot(dx, dy));
+  V.cx = drag.cx - dx * V.res; V.cy = drag.cy + dy * V.res; requestDraw();
+});
+const endPtr = ev => {
+  ptrs.delete(ev.pointerId); cv.classList.remove('drag');
+  if (drag && moved < (ev.pointerType === 'touch' ? 10 : 5) && ptrs.size === 0 && ev.type === 'pointerup'){ const m = toMap(ev.clientX, ev.clientY); clearTimeout(tapT); tapT = setTimeout(() => identify(...m), 260);
+    if (S.tiles){ DBG.at = m; DBG.pick = m; DBG.touch = ev.pointerType !== 'mouse'; renderDebugPoint(); renderDebugCode(); requestDraw(); } }
+  if (ptrs.size === 0){ drag = null; saveHash(); }
+  else { const [p] = [...ptrs.values()]; drag = {x:p[0], y:p[1], cx:V.cx, cy:V.cy, res:V.res, d:null}; }
+};
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('wheel', ev => { ev.preventDefault(); zoomAt(Math.exp(ev.deltaY * (ev.deltaMode ? 0.05 : 0.0018)), ev.clientX, ev.clientY); }, {passive:false});
+cv.addEventListener('dblclick', ev => { ev.preventDefault(); clearTimeout(tapT); zoomAt(0.4, ev.clientX, ev.clientY); });
+cv.addEventListener('keydown', ev => {
+  const st = 80 * V.res, m = {ArrowLeft:[-st,0], ArrowRight:[st,0], ArrowUp:[0,st], ArrowDown:[0,-st]}[ev.key];
+  if (m){ V.cx += m[0]; V.cy += m[1]; requestDraw(); ev.preventDefault(); }
+  else if (ev.key === '+' || ev.key === '=') zoomAt(0.6); else if (ev.key === '-') zoomAt(1/0.6);
+});
+$('#zin').onclick = () => zoomAt(0.5); $('#zout').onclick = () => zoomAt(2); $('#zall').onclick = fitAll;
+$('#optAspa').onchange = e => { S.aspa = e.target.checked; requestDraw(); };
+$('#optAcbr').onchange = e => { S.acbr = e.target.checked; requestDraw(); };
+$('#optTerrain').onchange = e => { S.terrain = e.target.checked; requestDraw(); saveHash(); };
+$('#optPlaces').onchange = e => { S.places = e.target.checked; requestDraw(); saveHash(); };
+$('#optTiles').onchange = e => { S.tiles = e.target.checked; if (!S.tiles) DBG.at = null; requestDraw(); renderDebug(); saveHash(); };
+$('#jump').onchange = e => { const a = CTX.acbrs.find(a => String(a.id) === e.target.value); if (a) fitBox(a.bbox, 1.15); e.target.value = ''; };
+for (const b of document.querySelectorAll('.tiers button')) b.onclick = () => setTier(b.dataset.tier);
+$('#q').oninput = e => { S.q = e.target.value.trim().toLowerCase(); renderList(); };
+$('#sort').onchange = e => { S.sort = e.target.value; renderList(); };
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-copy]');
+  if (b){ navigator.clipboard.writeText($('#' + b.dataset.copy).innerText).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }, () => { b.textContent = 'Select and copy'; }); return; }
+  const dt = ev.target.closest('[data-dbgtab]');
+  if (dt){ DBG.tab = dt.dataset.dbgtab; renderDebugCode(); return; }
+  const pl = ev.target.closest('[data-place]');
+  if (pl && PL){ goPlace(+pl.dataset.place); return; }
+  const s = ev.target.closest('[data-sel]');
+  if (s){ const [t, v] = s.dataset.sel.split(':'); select(t, +v, s.dataset.zoom === '1'); return; }
+  const z = ev.target.closest('[data-zoom-aspa]');
+  if (z){ const parts = CTX.aspas.filter(a => String(a.no) === z.dataset.zoomAspa); if (parts.length){ const b = parts.reduce((o, a) => [Math.min(o[0], a.bbox[0]), Math.min(o[1], a.bbox[1]), Math.max(o[2], a.bbox[2]), Math.max(o[3], a.bbox[3])], [Infinity, Infinity, -Infinity, -Infinity]); S.aspa = true; $('#optAspa').checked = true; fitBox(b, 1.6); } return; }
+  const zs = ev.target.closest('[data-zoomsel]');
+  if (zs && S.sel && S.sel.c.bbox) fitBox(S.sel.c.bbox, 1.15);
+});
+const themeChanged = () => { colCache = {}; tVer++; if (C){ buildLut(); requestDraw(); } };
+new MutationObserver(themeChanged).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
+document.fonts && document.fonts.ready.then(() => requestDraw());
+
+// ---------------------------------------------------------------- state and panel
+function setTier(t, keepSel){
+  S.tier = t;
+  for (const b of document.querySelectorAll('.tiers button')) b.setAttribute('aria-pressed', b.dataset.tier === t);
+  if (!keepSel && S.sel && S.sel.tier !== t) S.sel = null;
+  buildLut(); renderSel(); renderList(); requestDraw(); saveHash();
+}
+function select(tier, v, zoom){
+  const c = byV[tier].get(v); if (!c) return;
+  if (S.tier !== tier) setTier(tier, true);
+  S.sel = S.sel && S.sel.c === c && !zoom ? null : {tier, c};
+  buildLut(); renderSel(); renderList(); requestDraw(); saveHash();
+  if (S.sel && zoom && c.bbox) fitBox(c.bbox, 1.15);
+  if (S.sel){ if (matchMedia('(max-width:900px)').matches && zoom) $('.mapwrap').scrollIntoView({block:'start', behavior:'smooth'}); else $('#sel').scrollIntoView({block:'nearest'}); }
+}
+const parentT1 = c => byId.tier1.get(c.family || c.parent || (c.id.startsWith('E') ? c.id.slice(0, 2) : c.id[0]));
+function children(tier, c){
+  if (tier === 'tier1') return C.tiers.tier2.classes.filter(d => d.parent === c.id);
+  if (tier === 'tier2') return C.tiers.tier3.classes.filter(d => d.t2 === c.id);
+  return [];
+}
+function protRow(c){
+  const p = pct(c.protected, c.n), list = Object.entries(c.aspa).slice(0, 8);
+  const names = list.map(([no, px]) => { const a = CTX.aspas.find(a => String(a.no) === no); const nm = (CTX.aspa_names[no] || '').split(',')[0]; return `<button class="chip" data-zoom-aspa="${esc(no)}" title="${esc(CTX.aspa_names[no] || '')}">ASPA ${esc(no)}${nm ? ' ' + esc(nm) : ''} &middot; ${fmt(km2(px), km2(px) < 1 ? 2 : 1)} km&sup2;</button>`; }).join('');
+  const more = Object.keys(c.aspa).length > list.length ? `<span class="small">and ${Object.keys(c.aspa).length - list.length} more</span>` : '';
+  return `<dt>Protected</dt><dd>${pctTxt(p)} inside ASPAs (${fmt(km2(c.protected), 1)} km&sup2;)<div class="meter"><i style="width:${Math.min(100, p)}%"></i></div></dd>
+    ${list.length ? `</dl><div class="chips">${names}${more}</div><dl>` : ''}`;
+}
+function renderSel(){
+  const el = $('#sel');
+  if (!S.sel){ el.innerHTML = ''; return; }
+  const {tier, c} = S.sel, ice = tier === 'icefree', t1 = tier === 'tier1' || ice ? null : parentT1(c);
+  const t2 = tier === 'tier3' ? byId.tier2.get(c.t2) : null;
+  const text = tier === 'tier3' ? t2 : c;
+  const kids = children(tier, c);
+  const page = c.page ? `<a class="btn" href="${PROFILES}#page=${c.page}" target="_blank" rel="noopener">Descriptive profile (PDF, p. ${c.page})</a>` : '';
+  el.innerHTML = `<div class="card">
+    <div class="k"><span class="sw" style="background:${esc(c.color)}"></span>${esc(TNAME[tier])}${ice ? '' : ' &middot; ' + esc(c.id)}</div>
+    <h2>${esc(c.name)}</h2>
+    ${tier === 'tier3' ? `<div class="k">Regional variant of <button class="chip" data-sel="tier2:${t2 ? t2.v : ''}">${esc(t2 ? t2.name : c.t2)}</button> in the ${esc(c.acbr)} bioregion${c.t2_ids.length > 1 ? ` (merges ${esc(c.t2_ids.join(', '))})` : ''}</div>` : ''}
+    <dl>
+     <dt>Area</dt><dd>${fmt(km2(c.n), km2(c.n) < 10 ? 1 : 0)} km&sup2; &middot; ${ice ? pctTxt(pct(c.n, iceTotal)) + ' of the ice-free ground' : pctTxt(pct(c.n, total)) + ' of ice-free land mapped'}</dd>
+     ${t1 && t1 !== c ? `<dt>Environment</dt><dd><button class="chip" data-sel="tier1:${t1.v}"><span class="sw" style="background:${esc(t1.color)}"></span>${esc(t1.name)}</button></dd>` : ''}
+     ${protRow(c)}
+    </dl>
+    ${text && text.desc ? `<p>${esc(text.desc)}</p>` : ''}
+    ${ice ? `<p class="small">From <a href="${ICEFREE_DOI}" target="_blank" rel="noopener">Ice-free Antarctica (T&oacute;th 2023)</a>, the union of the two rock outcrop maps that the inventory classifies. Switch to a tier to see which ecosystems are on this ground.</p>` : ''}
+    ${text && text.dist ? `<details class="more"><summary>Where it occurs</summary><p>${esc(text.dist)}</p></details>` : ''}
+    ${kids.length ? `<details class="more"><summary>${kids.length} ${tier === 'tier1' ? 'habitat complexes' : 'regional ecosystems'} within it</summary><div class="chips">${kids.map(d => `<button class="chip" data-sel="${tier === 'tier1' ? 'tier2' : 'tier3'}:${d.v}"><span class="sw" style="background:${esc(d.color)}"></span>${esc(tier === 'tier1' ? d.name : d.acbr)} &middot; ${fmt(km2(d.n))} km&sup2;</button>`).join('')}</div></details>` : ''}
+    <div class="btnrow"><button class="btn primary" data-zoomsel="1">Zoom to it</button>${page}<button class="btn" data-sel="${tier}:${c.v}">Clear</button></div>
+  </div>`;
+}
+function rowHtml(tier, c){
+  const p = pct(c.protected, c.n);
+  const sub = tier === 'tier3' ? esc(c.acbr) : tier === 'icefree' ? esc(ICESUB[c.id] || '') : esc(c.id);
+  return `<button class="row" role="listitem" data-sel="${tier}:${c.v}" data-zoom="1" aria-current="${S.sel && S.sel.c === c}"><span class="sw" style="background:${esc(c.color)}"></span><span class="nm">${esc(tier === 'tier3' ? c.name.replace(' in ' + c.acbr, '') : c.name)}<small>${sub}</small></span><span class="n">${fmt(km2(c.n))} km&sup2;<br>${pctTxt(p)} protected</span></button>`;
+}
+function renderList(){
+  const tier = S.tier, q = S.q;
+  let cl = C.tiers[tier].classes.filter(c => !q || (c.name + ' ' + c.id + ' ' + (c.acbr || '')).toLowerCase().includes(q));
+  if (S.sort === 'area') cl = cl.slice().sort((a, b) => b.n - a.n);
+  if (S.sort === 'prot') cl = cl.slice().sort((a, b) => pct(a.protected, a.n) - pct(b.protected, b.n) || b.n - a.n);
+  let html = '';
+  if (S.sort === 'tree' && (tier === 'tier2' || tier === 'tier3')){
+    const groups = new Map();
+    for (const c of cl){ const g = tier === 'tier2' ? (c.parent || 'U') : c.t2; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+    for (const [g, list] of groups){
+      const head = tier === 'tier2' ? byId.tier1.get(g) : byId.tier2.get(g);
+      html += `<div class="grp">${head ? `<span class="sw" style="background:${esc(head.color)}"></span>${esc(head.id)} ${esc(head.name)}` : 'Other'}</div>` + list.map(c => rowHtml(tier, c)).join('');
+    }
+  } else html = cl.map(c => rowHtml(tier, c)).join('');
+  const pls = findPlaces(q, 6);
+  if (pls.length) html = `<div class="grp">Places</div>` + pls.map(i => `<button class="row" role="listitem" data-place="${i}"><span class="sw pl"></span><span class="nm">${esc(PL.name[i])}<small>${esc(PL.types[PL.t[i]])}</small></span><span class="n">go there</span></button>`).join('')
+    + (html ? `<div class="grp">Ecosystems</div>` + html : '');
+  $('#list').innerHTML = html || '<div class="empty">No ecosystem or place matches that search.</div>';
+}
+async function tilesNear(tier, x, y, R){
+  // native tiles of a layer around (x, y): [{e, r0, c0}] for every present tile the box touches
+  const t = C.tiers[tier], g = t.geotransform, lev = levelsOf(tier)[0], out = [];
+  const c0 = Math.floor((x - R - g[0]) / g[1]), c1 = Math.floor((x + R - g[0]) / g[1]);
+  const r0 = Math.floor((g[3] - (y + R)) / -g[5]), r1 = Math.floor((g[3] - (y - R)) / -g[5]);
+  for (let ty = Math.max(0, r0 >> 7); ty <= Math.min((t.shape[0] - 1) >> 7, r1 >> 7); ty++)
+    for (let tx = Math.max(0, c0 >> 7); tx <= Math.min((t.shape[1] - 1) >> 7, c1 >> 7); tx++)
+      if (hasChunk(tier, lev, ty, tx)) out.push(wantAsync(tier, lev, ty, tx).then(e => ({e, r0:ty << 7, c0:tx << 7})));
+  return Promise.all(out);
+}
+async function nearestMapped(tier, x, y, R){
+  // the nearest pixel of this layer with a class, within R metres of (x, y)
+  const t = C.tiers[tier], g = t.geotransform, px = g[1], py = -g[5];
+  let best = null, bd = R * R;
+  for (const {e, r0, c0} of await tilesNear(tier, x, y, R)){
+    if (e.state !== 'ok') continue;
+    for (let r = 0; r < 128; r++){
+      const cy = g[3] - (r0 + r + .5) * py, dy = cy - y; if (dy * dy > bd) continue;
+      for (let c = 0; c < 128; c++){
+        const v = e.data[r * 128 + c]; if (v === t.fill) continue;
+        const cx = g[0] + (c0 + c + .5) * px, dx = cx - x, d = dx * dx + dy * dy;
+        if (d < bd && r0 + r < t.shape[0] && c0 + c < t.shape[1]){ bd = d; best = {x:cx, y:cy, d:Math.sqrt(d)}; }
+      }
+    }
+  }
+  return best;
+}
+async function mappedAt(tier, x, y){
+  // does the 100 m pixel containing (x, y) hold a class in this layer?
+  const t = C.tiers[tier], g = t.geotransform, col = Math.floor((x - g[0]) / g[1]), row = Math.floor((g[3] - y) / -g[5]);
+  if (row < 0 || col < 0 || row >= t.shape[0] || col >= t.shape[1]) return false;
+  const lev = levelsOf(tier)[0], cy = row >> 7, cx = col >> 7;
+  if (!hasChunk(tier, lev, cy, cx)) return false;
+  const e = await wantAsync(tier, lev, cy, cx);
+  return e.state === 'ok' && e.data[(row & 127) * 128 + (col & 127)] !== t.fill;
+}
+let tapSeq = 0;
+async function identify(x, y){
+  const me = ++tapSeq;
+  S.pin = [x, y]; requestDraw();
+  let [lon, lat] = inv(x, y);
+  const el = $('#here');
+  el.innerHTML = `<div class="card"><div class="k">At ${llTxt(lon, lat)}</div><p class="small">Reading 100 m tiles&hellip;</p></div>`;
+  await refsReady;
+  // nothing mapped exactly here: take the nearest mapped ground within about the size of what is drawn
+  let snap = null;
+  if (!(await mappedAt(S.tier, x, y))){
+    const shown = lastInfo.lev ? lastInfo.lev.gt[1] * 0.75 : 0;
+    snap = await nearestMapped(S.tier, x, y, Math.min(5000, Math.max(150, 8 * V.res, shown)));
+    if (me !== tapSeq) return;
+    if (snap){ x = snap.x; y = snap.y; [lon, lat] = inv(x, y); S.pin = [x, y]; requestDraw(); }
+  }
+  const res = {}, hp = heightAt(x, y).catch(() => null);
+  await Promise.all(LAYERS.map(async tier => {
+    const t = C.tiers[tier], g = t.geotransform, col = Math.floor((x - g[0]) / g[1]), row = Math.floor((g[3] - y) / -g[5]);
+    if (row < 0 || col < 0 || row >= t.shape[0] || col >= t.shape[1]) return;
+    const lev = levelsOf(tier)[0], cy = row >> 7, cxx = col >> 7;
+    if (!hasChunk(tier, lev, cy, cxx)) return;
+    const e = await wantAsync(tier, lev, cy, cxx);
+    if (e.state !== 'ok'){ res.err = true; return; }
+    const v = e.data[(row & 127) * 128 + (col & 127)];
+    if (v !== t.fill) res[tier] = byV[tier].get(v);
+  }));
+  const asp = CTX.aspas.filter(a => x >= a.bbox[0] && x <= a.bbox[2] && y >= a.bbox[1] && y <= a.bbox[3] && inPoly(a.polys, 10, x, y));
+  const rows = LAYERS.filter(t => res[t]).map(t => { const c = res[t]; return `<button class="row" data-sel="${t}:${c.v}"><span class="sw" style="background:${esc(c.color)}"></span><span class="nm">${esc(c.name)}<small>${esc(TNAME[t])}${t === 'icefree' ? '' : ' &middot; ' + esc(c.id)}</small></span></button>`; }).join('');
+  const hgt = await hp, near = nearestPlace(x, y, 50000);
+  if (me !== tapSeq) return;                                  // a newer tap has taken over
+  el.innerHTML = `<div class="card"><div class="k">At ${llTxt(lon, lat)}${hgt != null ? ` &middot; <span title="REMA v2 100 m mosaic: height above the WGS84 ellipsoid, which differs from sea level by tens of metres in Antarctica">${fmt(hgt)} m high (REMA)</span>` : ''}</div>
+    ${snap ? `<p class="small">Nothing is mapped exactly where you tapped; this is the nearest mapped ground, ${fmt(snap.d)} m away.</p>` : ''}
+    ${rows || `<p>${res.err ? 'Could not read the tiles here from AADC just now.' : 'No mapped ice-free land at this spot. Tap on coloured ground, or zoom in.'}</p>`}
+    ${asp.length ? `<p>Inside ${asp.map(a => `<button class="chip" data-zoom-aspa="${a.no}">ASPA ${a.no} ${esc(CTX.aspa_names[a.no] || a.name)}</button>`).join(' ')}</p>` : ''}
+    ${near ? `<p class="small">Nearest named place: <a href="${placeLink(near.i)}" target="_blank" rel="noopener">${esc(PL.name[near.i])}</a> (${esc(PL.types[PL.t[near.i]].toLowerCase())}, ${near.d < 1000 ? 'under 1' : fmt(near.d / 1000, near.d < 10000 ? 1 : 0)} km)</p>` : ''}</div>`;
+}
+function inPoly(polys, q, x, y){
+  let inside = false;
+  for (const rings of polys) for (const r of rings){
+    let px = 0, py = 0, x0, y0, first = true, sx = 0, sy = 0;
+    for (let i = 0; i < r.length; i += 2){
+      px += r[i]; py += r[i+1]; const X = px*q, Y = py*q;
+      if (first){ sx = X; sy = Y; first = false; } else if ((y0 > y) !== (Y > y) && x < (X - x0) * (y - y0) / (Y - y0) + x0) inside = !inside;
+      x0 = X; y0 = Y;
+    }
+    if ((y0 > y) !== (sy > y) && x < (sx - x0) * (y - y0) / (sy - y0) + x0) inside = !inside;
+  }
+  return inside;
+}
+function saveHash(){
+  clearTimeout(saveHash.t);
+  saveHash.t = setTimeout(() => {
+    const p = new URLSearchParams({tier:HASHT[S.tier], at:`${Math.round(V.cx)},${Math.round(V.cy)},${+V.res.toPrecision(3)}`});
+    if (S.sel) p.set('unit', S.sel.c.id);
+    if (!S.terrain) p.set('terrain', '0');
+    if (!S.places) p.set('places', '0');
+    if (S.tiles) p.set('tiles', '1');
+    history.replaceState(null, '', '#' + p.toString());
+  }, 250);
+}
+function loadHash(){
+  const p = new URLSearchParams(location.hash.slice(1));
+  const t = Object.keys(HASHT).find(k => HASHT[k] === p.get('tier')); if (t) S.tier = t;
+  if (p.get('terrain') === '0'){ S.terrain = false; $('#optTerrain').checked = false; }
+  if (p.get('places') === '0'){ S.places = false; $('#optPlaces').checked = false; }
+  if (p.get('tiles') === '1'){ S.tiles = true; $('#optTiles').checked = true; }
+  const at = (p.get('at') || '').split(',').map(Number);
+  let ok = false;
+  if (at.length === 3 && at.every(Number.isFinite)){ V.cx = at[0]; V.cy = at[1]; V.res = Math.min(12000, Math.max(6, at[2])); ok = true; }
+  const u = p.get('unit'); if (u && byId[S.tier].has(u)) S.sel = {tier:S.tier, c:byId[S.tier].get(u)};
+  return ok;
+}
+
+// ---------------------------------------------------------------- start
+async function getJSON(url){ const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const t = await r.text(); net.siteBytes += t.length; return JSON.parse(t); }
+(async () => {
+  try {
+    [C, CTX] = await Promise.all([getJSON('data/classes.json'), getJSON('data/context.json')]);
+  } catch (err){ $('#status').textContent = 'Could not load the map data: ' + err.message; return; }
+  for (const t of LAYERS){ byV[t] = new Map(C.tiers[t].classes.map(c => [c.v, c])); byId[t] = new Map(C.tiers[t].classes.map(c => [c.id, c])); }
+  iceTotal = C.tiers.icefree.classes.reduce((s, c) => s + c.n, 0);
+  total = C.tiers.tier3.classes.reduce((s, c) => s + c.n, 0);
+  buildAcbrCells();
+  aspaPx = C.tiers.tier3.classes.reduce((s, c) => s + c.protected, 0);
+  const t3 = C.tiers.tier3.classes, none = t3.filter(c => c.protected === 0).length;
+  $('#stats').innerHTML = `<div><b>${fmt(km2(total))}</b><span>km&sup2; of ice-free land</span></div>
+    <div><b>${fmt(t3.length)}</b><span>regional ecosystems</span></div>
+    <div><b>${pctTxt(pct(aspaPx, total))}</b><span>inside ASPAs; ${none} ecosystems have none</span></div>`;
+  const tt = C.tiers, fileBytes = 1280488322 + 5106996102 + 53698760 + 642737030, used = LAYERS.reduce((s, t) => s + tt[t].present_bytes, 0);
+  $('#flow').innerHTML = `<div><b>${fmt(fileBytes/1e9, 1)} GB</b><span>in four GeoTIFFs at AADC (three tiers and the ice-free ground), no overviews</span></div>
+    <div><b>${fmt(LAYERS.reduce((s, t) => s + tt[t].tiles_present, 0))}</b><span>tiles hold ice-free land, of ${fmt(LAYERS.reduce((s, t) => s + tt[t].tiles_total, 0))} (${fmt(used/1e6)} MB); the rest are never read</span></div>
+    <div><b>${fmt(LAYERS.reduce((s, t) => s + tt[t].levels.reduce((u, l) => u + l.bytes, 0), 0)/1e6, 1)} MB</b><span>of overviews served with this page</span></div>`;
+  $('#jump').innerHTML += CTX.acbrs.filter(a => a.id !== 2).sort((a, b) => a.name.localeCompare(b.name)).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+  const had = loadHash();
+  for (const b of document.querySelectorAll('.tiers button')) b.setAttribute('aria-pressed', b.dataset.tier === S.tier);
+  resize(); if (!had) fitAll();
+  buildLut(); renderSel(); renderList(); requestDraw();
+  refsReady = getJSON('data/aei.kerchunk.json').then(j => {
+    REFS = new Map();
+    for (const [k, v] of Object.entries(j.refs)) if (Array.isArray(v)) REFS.set(k, [v[1], v[2]]);
+    const abs = new URL('data/aei.kerchunk.json', location.href).href;
+    for (const id of ['py', 'gd']) $('#' + id).innerHTML = $('#' + id).innerHTML.replaceAll('REFS_URL', esc(abs));
+    requestDraw();
+  }).catch(err => { banner('Could not load the tile index (' + esc(err.message) + '). Overviews still work.'); });
+  getJSON('data/rema.json').then(j => {
+    for (const l of j.levels){
+      l.tiles = new Map(l.idx.map((i, n) => [i, [l.off[n], l.size[n]]]));
+      l.nty = Math.ceil(l.shape[0] / l.tile[0]); delete l.idx; delete l.off; delete l.size;
+    }
+    REMA = j; requestDraw();
+  }).catch(() => {});                                          // terrain is optional; the map works without it
+  getJSON('data/places.json').then(j => { loadPlaces(j); requestDraw(); if (S.q) renderList(); }).catch(() => {});
+})();
+}
+</script></body></html>
